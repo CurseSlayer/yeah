@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Routine Entry</title>
+<meta name="claude:search" content="A first-person physics shooter that runs in the browser. Each mouse button works one hand, bodies are simulated and wobbly, guns are reloaded by hand, and limbs break and bleed. Raid, hostage and ball yard modes against bots, in a low-poly 1990s factory with green and yellow light.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<p id="load">Loading the works</p>
+
+<div id="hud" hidden>
+  <div id="hurt"></div><div id="eyelid"></div><i id="mark"></i>
+  <div id="top"><b id="score"></b><span id="clock"></span><span id="goal"></span></div>
+  <div id="feed" aria-live="polite"></div>
+  <p id="big"></p><p id="toast"></p><p id="prompt"></p>
+  <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
+  <div id="hands"><div id="handL" class="hand"><b></b><span></span></div>
+    <div id="body"><svg viewBox="0 0 60 120" aria-label="Body condition"><g>
+      <ellipse id="z-head" cx="30" cy="11" rx="8" ry="10"/><path id="z-chest" d="M18 24h24l2 24H16z"/><path id="z-gut" d="M17 50h26l1 15H16z"/>
+      <path id="z-armL" d="M15 25l-6 3-5 32 6 1 6-26z"/><path id="z-armR" d="M45 25l6 3 5 32-6 1-6-26z"/>
+      <path id="z-legL" d="M16 67h13l-2 48h-9z"/><path id="z-legR" d="M31 67h13l-2 48h-9z"/></g></svg><div id="tube"><i id="blood"></i></div></div>
+    <div id="handR" class="hand"><b></b><span></span></div></div>
+</div>
+
+<main id="menu" hidden>
+  <form id="form" class="sheet">
+    <h1 id="title">Routine Entry</h1>
+    <p class="lead">Works No. 4 has been shut since spring. This morning there are people in it.</p>
+    <fieldset class="modes"><legend>Order</legend>
+      <label><input type="radio" name="mode" value="raid" checked><b>Raid</b><span>4 against 4, first to three rounds</span></label>
+      <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
+      <label><input type="radio" name="mode" value="yard"><b>Ball yard</b><span>Balls, guns and dummies, no rules</span></label>
+    </fieldset>
+    <div class="grid">
+      <label>Side<select name="side"><option value="0">Response group</option><option value="1">Crew</option></select></label>
+      <label>Long gun<select name="gun"><option value="rifle">K-74 rifle</option><option value="smg">PP-19 submachine gun</option><option value="shotgun">IZh-12 shotgun</option></select></label>
+      <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
+      <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
+      <label>Mouse<input type="range" name="sens" min=".2" max="3" step=".05" value="1"></label>
+      <label>Volume<input type="range" name="vol" min="0" max="1" step=".05" value=".7"></label>
+      <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
+      <label class="tick"><input type="checkbox" name="dot" checked>Show where the barrel points</label>
+    </div>
+    <div class="go"><button id="start">Sign and start</button><button type="button" id="resume" hidden>Back to it</button></div>
+  </form>
+  <aside class="sheet keys">
+    <h2>Your hands</h2>
+    <dl>
+      <dt><kbd>LMB</kbd></dt><dd>Right hand: fire, or reach, grab, punch. Hold and release to throw</dd>
+      <dt><kbd>RMB</kbd></dt><dd>Left hand: the same. Aims if it is on your gun</dd>
+      <dt><kbd>R</kbd></dt><dd>Magazine out, or in. <b>Hold</b> to do the whole reload</dd>
+      <dt><kbd>Z</kbd> <kbd>F</kbd></dt><dd>Take a fresh magazine, then rack the action or pump</dd>
+      <dt><kbd>X</kbd> <kbd>G</kbd></dt><dd>Swap hands, drop</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Long gun, pistol, grenade</dd>
+      <dt><kbd>B</kbd> <kbd>H</kbd></dt><dd>Single or automatic fire, bandage</dd>
+    </dl>
+    <h2>Your body</h2>
+    <dl>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move, with <kbd>Shift</kbd> to run</dd>
+      <dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Lean</dd>
+      <dt><kbd>C</kbd> <kbd>Space</kbd></dt><dd>Crouch, jump</dd>
+      <dt><kbd>V</kbd> <kbd>J</kbd></dt><dd>Kick (doors, balls, people), throw yourself down</dd>
+      <dt><kbd>T</kbd></dt><dd>Shout to surrender, cuff, free the captive</dd>
+      <dt><kbd>Wheel</kbd></dt><dd>Stretch or bend a reaching arm</dd>
+      <dt><kbd>P</kbd></dt><dd>Pause</dd>
+    </dl>
+  </aside>
+  <section id="report" class="sheet" hidden><h2 id="rtitle"></h2><p id="rwhy"></p><table><tbody id="rrows"></tbody></table><button type="button" id="rclose">File it</button></section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
