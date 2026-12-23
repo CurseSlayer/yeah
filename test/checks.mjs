@@ -1,5 +1,5 @@
 // Groups are independent of each other so they can run in parallel: node test/all.mjs
-export const GROUPS = ['body', 'guns', 'hands', 'gore', 'raid', 'hostage'];
+export const GROUPS = ['body', 'guns', 'hands', 'gore', 'raid', 'hostage', 'sound'];
 export default async ({ pg, ok, shot, group }) => {
   const on = g => !group || group === g; let r;
   const ev = (f, a) => pg.evaluate(f, a);
@@ -62,5 +62,15 @@ export default async ({ pg, ok, shot, group }) => {
   if (on('hostage')) {
   // Hostage: free, escort, extract
   r = await ev(() => { start('hostage'); game.bots.filter(b => b.c.team === 1).forEach(b => { b.role = 'dummy'; b.c.immortal = true; }); const p = game.player, h = game.hostage; p.immortal = true; run(.5); at(h.pos().x + .3, h.pos().z + 1.1, 0); run(.3); face(h.pos()); game.shout(); const f = h.follow; run(.2); at(12, -6, Math.PI); run(9); const d1 = h.pos().distanceTo(p.pos()); at(-19.5, 17.5, 0); run(40); return { f, d1: +d1.toFixed(1), over: game.over?.why, h: h.pos().toArray().map(v => +v.toFixed(1)) }; }); ok('captive follows and can be extracted', r.f && r.over === 'Captive recovered', r);
+  }
+  if (on('sound')) { // every listed recording is there, loud enough, and starts at once; every sound the game asks for plays
+    r = await pg.evaluate(async () => { const { CLIPS } = await import('/src/audio.js'), a = game.audio; a.start(); await a.ready; const l = [];
+      for (const [n, [k]] of Object.entries(CLIPS)) for (const b of a.clips[n] || []) { const d = b.getChannelData(0); let pk = 0; for (let i = 0; i + 2205 <= d.length; i += 441) { let e = 0; for (let k = 0; k < 2205; k++) e += d[i + k] ** 2; pk = Math.max(pk, Math.sqrt(e / 2205)); } if (pk < .1 || b.lead > .09 || b.duration > 2.5) l.push([n, pk, b.lead, b.duration]); }
+      return { missing: a.missing || [], odd: l, takes: Object.values(a.clips).flat().length, want: Object.values(CLIPS).reduce((s, c) => s + c[0], 0), guns: Object.values(game.guns).map(g => g.sound).filter(n => !a.clips[n]) }; });
+    ok('all recordings load and are usable', !r.missing.length && !r.odd.length && r.takes === r.want && !r.guns.length, r);
+    r = await pg.evaluate(async () => { const a = game.audio, c = a.ctx, an = c.createAnalyser(); an.fftSize = 32768; const out = {}; a.master.connect(an); await c.resume(); a.pos = { x: 0, y: 0, z: 0 };
+      const lvl = async (n, o) => { a.at(n, { x: 1, y: 0, z: 0 }, 1, o); await new Promise(r => setTimeout(r, 330)); const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 450)); return +m.toFixed(2); };
+      for (const n of ['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'supp', 'shotgun', 'pistol', 'magnum', 'boom', 'step', 'case', 'magin', 'glass', 'gore', 'ball', 'zing']) out[n] = await lvl(n); out.pain = await lvl('voice', { kind: 'pain' }); out.shout = await lvl('voice', { kind: 'shout' }); return out; });
+    ok('they can be heard, guns loudest and the suppressed one quieter', Object.values(r).every(v => v > .02) && r.rifle > r.step * 1.5 && r.supp < r.smg * .7, r);
   }
 };

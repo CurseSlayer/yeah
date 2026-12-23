@@ -1,5 +1,15 @@
-// Every sound is synthesised, so the game ships without a single audio file.
+// Recorded sounds from sounds/ (all public domain, see sounds/CREDITS.md). What has no recording, or has not loaded yet, is synthesised.
 import { rand, clamp } from './physics.js';
+
+const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom']);
+
+// name: [how many takes, volume]. The file for take 2 of rifle is sounds/rifle-2.mp3
+export const CLIPS = {
+  rifle: [4, 0.95], lmg: [3, 1], carbine: [3, 0.95], heavy: [3, 1.15], pistol: [4, 0.8], magnum: [2, 1.05], boom: [2, 1.8], dry: [2, 0.5], magout: [2, 0.55],
+  magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
+  doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
+  cloth: [2, 0.3], tape: [1, 0.5], pin: [1, 0.5], ui: [1, 0.35], pain: [6, 0.7], death: [4, 0.8], smg: [5, 0.75], shotgun: [4, 1.2], supp: [2, 0.3]
+};
 
 export class Audio {
   constructor() { this.on = false; this.vol = .7; this.last = {}; this.pos = { x: 0, y: 0, z: 0 }; this.right = { x: 1, z: 0 }; }
@@ -10,7 +20,17 @@ export class Audio {
     const n = c.sampleRate * 2, b = this.noiseB = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const r = c.createConvolver(), ib = c.createBuffer(2, c.sampleRate * 1.3, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ib.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.2); } r.buffer = ib; this.rev = c.createGain(); this.rev.gain.value = .22; this.rev.connect(r); r.connect(this.master);
     const w = c.createBufferSource(), wf = c.createBiquadFilter(), wg = c.createGain(); w.buffer = b; w.loop = true; wf.type = 'lowpass'; wf.frequency.value = 260; wg.gain.value = .035; w.connect(wf).connect(wg).connect(this.master); w.start();
-    this.on = true;
+    this.on = true; this.ready = this.load();
+  }
+  async load() {
+    this.clips = {}; const jobs = [];
+    for (const [name, [n]] of Object.entries(CLIPS)) for (let i = 1; i <= n; i++) jobs.push([name, i]);
+    const next = async () => { for (let j; (j = jobs.shift());) try { const r = await fetch(`sounds/${j[0]}-${j[1]}.mp3`); if (!r.ok) throw new Error(r.status); const b = await this.ctx.decodeAudioData(await r.arrayBuffer()), d = b.getChannelData(0); let pk = 0, i = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); while (i < d.length && Math.abs(d[i]) < pk * .06) i++; b.lead = Math.max(0, i / b.sampleRate - .002); (this.clips[j[0]] ||= []).push(b); } catch (e) { (this.missing ||= []).push(j.join('-')); } }; // MP3 adds a little silence in front, which would make guns feel late
+    await Promise.all(Array.from({ length: 6 }, next));
+  }
+  sample(name, o, t, rate = 1) {
+    const l = this.clips?.[name]; if (!l?.length) return false; let i = Math.floor(Math.random() * l.length); if (l.length > 1 && l[i] === this.prev?.[name]) i = (i + 1) % l.length; (this.prev ||= {})[name] = l[i];
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * rand(.96, 1.04); g.gain.value = CLIPS[name][1]; s.connect(g).connect(o); s.start(t, l[i].lead); return true;
   }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   listen(p, r) { this.pos = p; this.right = r; }
@@ -19,13 +39,14 @@ export class Audio {
   at(name, p, gain = 1, opt = 0) {
     this.tap?.(name, p, gain, opt);
     if (!this.on || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime;
-    const loud = ['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom'].includes(name);
+    const loud = LOUD.has(name);
     if (!loud && t - (this.last[name] || 0) < .025) return; this.last[name] = t;
     const dx = p.x - this.pos.x, dy = p.y - this.pos.y, dz = p.z - this.pos.z, d = Math.hypot(dx, dy, dz); const att = 1 / (1 + d * (loud ? .09 : .4)); if (att * gain < .015) return;
     const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(); g.gain.value = gain * att; lp.type = 'lowpass'; lp.frequency.value = clamp(19000 / (1 + d * .09), 700, 19000); pan.pan.value = clamp((dx * this.right.x + dz * this.right.z) / (d + 1) * .85, -1, 1); g.connect(lp).connect(pan); pan.connect(this.master); if (loud || gain > .45) pan.connect(this.rev);
     this.play(name, g, t, opt); setTimeout(() => pan.disconnect(), 3000);
   }
   play(n, o, t, opt) {
+    if (n === 'voice' ? this.sample(opt.kind, o, t, .75 + (opt.pitch || 1) * .25) : this.sample(n, o, t, n === 'lmg' ? .93 : 1)) return;
     const N = (...a) => this.noise(o, ...a), T = (...a) => this.tone(o, ...a), r = rand(.92, 1.08);
     const shot = (body, crack, len, g) => { N(t, .025, 5200 * r, .5, g * 1.3, 'highpass'); N(t, len, crack * r, .6, g * 1.5, 'lowpass', 160); T(t, .12, body * r, 42, g * 1.4); N(t + .02, len * 2.6, 700, .4, g * .28, 'lowpass', 120); };
     switch (n) {
