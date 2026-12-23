@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics shooter that runs in the browser. Each mouse button works one hand, bodies are simulated and wobbly, guns are reloaded by hand, and limbs break and bleed. Raid, hostage and ball yard modes against bots, in a low-poly 1990s factory with green and yellow light.">
+<meta name="claude:search" content="A first-person physics shooter that runs in the browser. Each mouse button works one hand, bodies are simulated and wobbly, guns are reloaded by hand, and limbs break and bleed. Raid, hostage and ball yard modes against bots or online with friends using a game code, with twelve invented guns, in a low-poly 1990s factory with green and yellow light.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,7 +15,7 @@
 
 <div id="hud" hidden>
   <div id="hurt"></div><div id="eyelid"></div><i id="mark"></i>
-  <div id="top"><b id="score"></b><span id="clock"></span><span id="goal"></span></div>
+  <div id="top"><b id="score"></b><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
   <div id="feed" aria-live="polite"></div>
   <p id="big"></p><p id="toast"></p><p id="prompt"></p>
   <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
@@ -37,16 +37,23 @@
       <label><input type="radio" name="mode" value="yard"><b>Ball yard</b><span>Balls, guns and dummies, no rules</span></label>
     </fieldset>
     <div class="grid">
+      <label>Players<select name="play"><option value="solo">Just me and bots</option><option value="host">Host a game</option><option value="join">Join a game</option></select></label>
+      <label class="net">Your name<input name="name" maxlength="12" autocomplete="off" placeholder="Player"></label>
+      <label class="net join">Game code<input name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label>
       <label>Side<select name="side"><option value="0">Response group</option><option value="1">Crew</option></select></label>
-      <label>Long gun<select name="gun"><option value="rifle">K-74 rifle</option><option value="smg">PP-19 submachine gun</option><option value="shotgun">IZh-12 shotgun</option></select></label>
+      <label>Long gun<select name="gun"></select></label>
+      <label>Sidearm<select name="pistol"></select></label>
+      <p id="gunline"></p>
       <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
       <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
+      <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
       <label>Mouse<input type="range" name="sens" min=".2" max="3" step=".05" value="1"></label>
       <label>Volume<input type="range" name="vol" min="0" max="1" step=".05" value=".7"></label>
-      <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
-      <label class="tick"><input type="checkbox" name="dot" checked>Show where the barrel points</label>
+      <div class="ticks"><label class="tick"><input type="checkbox" name="dot" checked>Barrel dot</label><label class="tick"><input type="checkbox" name="bots" checked>Fill with bots</label></div>
     </div>
-    <div class="go"><button id="start">Sign and start</button><button type="button" id="resume" hidden>Back to it</button></div>
+    <p id="roombox" hidden>Give this code to your friends: <b id="room"></b><span id="roster"></span></p>
+    <p id="status" role="status"></p>
+    <div class="go"><button id="start">Sign and start</button><button type="button" id="resume" hidden>Back to it</button><button type="button" id="leave" hidden>Leave the game</button></div>
   </form>
   <aside class="sheet keys">
     <h2>Your hands</h2>
@@ -54,7 +61,7 @@
       <dt><kbd>LMB</kbd></dt><dd>Right hand: fire, or reach, grab, punch. Hold and release to throw</dd>
       <dt><kbd>RMB</kbd></dt><dd>Left hand: the same. Aims if it is on your gun</dd>
       <dt><kbd>R</kbd></dt><dd>Magazine out, or in. <b>Hold</b> to do the whole reload</dd>
-      <dt><kbd>Z</kbd> <kbd>F</kbd></dt><dd>Take a fresh magazine, then rack the action or pump</dd>
+      <dt><kbd>Z</kbd> <kbd>F</kbd></dt><dd>Take a magazine, then rack, pump, or close the gun</dd>
       <dt><kbd>X</kbd> <kbd>G</kbd></dt><dd>Swap hands, drop</dd>
       <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Long gun, pistol, grenade</dd>
       <dt><kbd>B</kbd> <kbd>H</kbd></dt><dd>Single or automatic fire, bandage</dd>

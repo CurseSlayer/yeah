@@ -39,23 +39,24 @@ export class Bot {
     const t = this.target, gun = c.gun; let look = null;
     if (t) {
       this.seen += dt; this.errT -= dt; const d = c.eye.distanceTo(t.pos());
-      if (this.errT <= 0) { this.errT = rand(.25, .55); const k = clamp((.42 - this.seen * .16) / this.skill, .07, .5) * (.35 + d * .055) * (1 + c.stagger * 2 + (t.vel.length() > 3 ? .5 : 0)); this.err.set(rand(-k, k), rand(-k, k) * .8, rand(-k, k)); }
+      if (this.errT <= 0) { this.errT = rand(.3, .65); const k = clamp((.48 - this.seen * .16) / this.skill, .07, .5) * (.35 + d * .055) * (1 + c.stagger * 2 + (t.vel.length() > 3 ? .5 : 0)); this.err.set(rand(-k, k), rand(-k, k) * .8, rand(-k, k)); }
       look = V().copy(t.parts[t.state === 'down' ? 'chest' : 'chest'].p).addScaledVector(t.vel, d / 700).add(this.err);
       if (gun) look.y += .1; // barrel rides below the eye
     } else if (this.last && this.lost < 7) look = V(this.last.x, this.last.y + .3, this.last.z);
-    this.aimAt(look, dt, t ? 8.5 : 5);
+    this.aimAt(look, dt, t ? 6.6 : 4);
 
     // Trigger discipline: short bursts, only once the barrel has actually come round
     let fire = false; this.pause -= dt;
-    if (gun && t && this.seen > .38 / this.skill + .12) {
+    if (gun && t && this.seen > .55 / this.skill + .15) {
       const muzzle = V(0, 0, -1).applyQuaternion(gun.body.rotation()), to = V().subVectors(look, gun.body.translation()), d = to.length(); to.normalize();
-      if (muzzle.dot(to) > Math.cos(.035 + .22 / d) && this.pause <= 0) { if (gun.chambered) { fire = true; if (!gun.fireAuto) { this.click = !this.click; fire = this.click; if (fire) this.pause = gun.def.pump ? .1 : rand(.16, .34); } else { this.burst += dt; if (this.burst > rand(.18, .55)) { this.burst = 0; this.pause = rand(.25, .7); fire = false; } } } }
+      if (muzzle.dot(to) > Math.cos(.035 + .22 / d) && this.pause <= 0) { if (gun.chambered) { fire = true; if (!gun.fireAuto) { this.click = !this.click; fire = this.click; if (fire) this.pause = gun.def.pump ? .15 : rand(.28, .55); } else { this.burst += dt; if (this.burst > rand(.18, .55)) { this.burst = 0; this.pause = rand(.4, 1); fire = false; } } } }
       const mate = g.phys.cast(gun.world(gun.def.muzzle), muzzle, d, 0xff00 & ~charBit(c.idx)); if (mate?.meta.char && mate.meta.char.team === c.team) fire = false;
     }
     c.press('R', fire);
     if (gun && !c.acts.length && !c.auto) {
-      if (gun.def.pump ? (!gun.chambered && gun.mag > 0) || (!t && gun.mag < gun.def.cap && c.shells > 0) || !gun.mag : !gun.chambered || (!t && gun.hasMag && gun.mag < gun.def.cap * .3 && this.lost > 2 && c.spare[gun.type]?.length)) {
-        const dry = gun.def.pump ? !gun.mag && !c.shells : !gun.mag && !c.spare[gun.type]?.length; if (dry && !gun.chambered) { if (gun.def.slot === 1 && c.slots[2]) c.draw(2); else this.unarmed = true; } else c.autoReload();
+      const single = gun.def.pump || gun.def.brk, loose = c.loose[gun.type] || 0;
+      if (single ? (!gun.chambered && gun.mag > 0) || (!t && gun.mag < gun.def.cap && loose > 0) || !gun.mag : !gun.chambered || (!t && gun.hasMag && gun.mag < gun.def.cap * .3 && this.lost > 2 && c.spare[gun.type]?.length)) {
+        const dry = single ? !gun.mag && !loose : !gun.mag && !c.spare[gun.type]?.length; if (dry && !gun.chambered) { if (gun.def.slot === 1 && c.slots[2]) c.draw(2); else this.unarmed = true; } else c.autoReload();
       }
     } else if (!gun && c.slots[2]) c.draw(2); else if (!gun) this.unarmed = true;
     if (c.bleeding > .5 && !t && this.lost > 1.2 && !c.bandaging) c.bandaging = .001;
@@ -72,7 +73,7 @@ export class Bot {
       ctl.crouch = false; ctl.ads = false;
       if (!this.path) {
         if (this.last && this.lost < 12 && this.role !== 'guard') { this.go(this.last.x, this.last.z); this.last = null; }
-        else { this.idle -= dt; if (this.idle <= 0) { const n = this.nextGoal(); if (n) this.go(...n); this.idle = this.role === 'guard' ? rand(5, 12) : rand(.4, 2.5); } else if (Math.random() < dt * .7) this.scan = c.yaw + rand(-1.3, 1.3); }
+        else { this.idle -= dt; if (this.idle <= 0) { const n = this.nextGoal(); if (n) this.go(...n); this.idle = this.role === 'guard' ? rand(6, 14) : rand(1.2, 4.5); } else if (Math.random() < dt * .7) this.scan = c.yaw + rand(-1.3, 1.3); }
         if (!look && this.scan !== undefined) this.aimAt(V(c.eye.x - Math.sin(this.scan) * 5, c.eye.y - .2, c.eye.z - Math.cos(this.scan) * 5), dt, 2.5);
       } else run = this.follow(dt, look) && this.role !== 'guard' && this.lost > 8;
     }
@@ -104,7 +105,7 @@ export class Bot {
     let p = .06 + (100 - c.blood) * .006 + (c.hp.armR <= 0 || c.hp.armL <= 0 ? .3 : 0) + (c.legsOut ? .3 : 0) + (mates === 0 ? .3 : mates === 1 ? .12 : 0) + (!c.gun || !c.gun.chambered ? .25 : 0) + (this.target ? 0 : .22) + (c.state === 'down' ? .35 : 0); return Math.random() < p * (1.35 - this.nerve * .5);
   }
   hostage(dt) {
-    const c = this.c, p = this.game.player; c.ctl.crouch = false; if (!c.follow || c.state !== 'up') { if (p && c.state === 'up') this.aimAt(p.eye, dt, 2); return; }
+    const c = this.c, p = c.leader && this.game.chars.includes(c.leader) ? c.leader : this.game.player; c.ctl.crouch = false; if (!c.follow || c.state !== 'up') { if (p && c.state === 'up') this.aimAt(p.eye, dt, 2); return; }
     const t = p?.alive ? p : null; if (!t) return; const d = c.pos().distanceTo(t.pos()); this.idle -= dt; if (d > 2 && (!this.path || this.idle <= 0)) { this.go(t.pos().x, t.pos().z); this.idle = .8; } if (this.path && d > 1.7) this.follow(dt, null); else this.path = null; if (d < 1.7) this.aimAt(t.eye, dt, 3);
   }
   dummy(dt) { this.idle -= dt; if (this.idle <= 0) { this.idle = rand(2, 5); this.scan = this.c.yaw + rand(-1, 1); } if (this.scan !== undefined && this.c.state === 'up') this.aimAt(V(this.c.eye.x - Math.sin(this.scan) * 5, this.c.eye.y, this.c.eye.z - Math.cos(this.scan) * 5), dt, 2); if (this.c.bleeding > .3 && !this.c.bandaging && this.c.state === 'up') this.c.bandaging = .001; }

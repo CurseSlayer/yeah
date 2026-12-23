@@ -94,13 +94,13 @@ export class FX {
     if (isStatic) this.decal(this.holes, p, n, rand(.07, .11), rand(.07, .11));
   }
   muzzle(p, dir, d) {
-    const f = this.flashes[this.fi = (this.fi + 1) % 4], big = d.pellets ? 1.5 : d.slot === 2 ? .7 : 1; f.position.copy(p).addScaledVector(dir, .05); f.quaternion.setFromUnitVectors(Z, dir).multiply(q1.setFromAxisAngle(Z, rand(6.28))); f.scale.setScalar(rand(.2, .34) * big); f.visible = true; f.t = .04;
+    const f = this.flashes[this.fi = (this.fi + 1) % 4], big = d.quiet ? .3 : d.pellets ? 1.5 : d.slot === 2 && !d.brk ? .7 : 1; f.position.copy(p).addScaledVector(dir, .05); f.quaternion.setFromUnitVectors(Z, dir).multiply(q1.setFromAxisAngle(Z, rand(6.28))); f.scale.setScalar(rand(.2, .34) * big); f.visible = true; f.t = .04;
     this.flashL.position.copy(p).addScaledVector(dir, .25); this.flashL.intensity = 14 * big;
     for (let i = 0; i < 3 * big; i++) this.particle(p, V().copy(dir).multiplyScalar(rand(.6, 2.4)).add({ x: rand(-.2, .2), y: rand(0, .4), z: rand(-.2, .2) }), .05, rand(.3, .6), rand(.5, 1.2), '#a9a6a0', .2, 3, .25);
   }
   casing(g, live) {
     const q = Q().copy(g.body.rotation()), p = g.world(g.def.eject), v = V(rand(1.4, 2.4), rand(1, 1.9), rand(0, .7)).applyQuaternion(q).add(g.v || V());
-    const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.pump ? 1.9 : g.type === 'rifle' ? 1.05 : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
+    const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.round === 'shell' ? 1.9 : g.def.speed > 600 ? 1.05 + (g.def.dmg > 60 ? .3 : 0) : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
   }
   explosion(p) {
     this.flashL.position.copy(p).y += .5; this.flashL.intensity = 160;

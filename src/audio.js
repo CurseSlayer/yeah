@@ -17,8 +17,9 @@ export class Audio {
   noise(out, t, dur, freq, q, gain, type = 'bandpass', end) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseB; f.type = type; f.frequency.setValueAtTime(freq, t); if (end) f.frequency.exponentialRampToValueAtTime(end, t + dur); f.Q.value = q; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 1.5, dur + .02); }
   tone(out, t, dur, f0, f1, gain, type = 'sine') { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + .02); }
   at(name, p, gain = 1, opt = 0) {
+    this.tap?.(name, p, gain, opt);
     if (!this.on || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime;
-    const loud = ['rifle', 'smg', 'shotgun', 'pistol', 'boom'].includes(name);
+    const loud = ['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom'].includes(name);
     if (!loud && t - (this.last[name] || 0) < .025) return; this.last[name] = t;
     const dx = p.x - this.pos.x, dy = p.y - this.pos.y, dz = p.z - this.pos.z, d = Math.hypot(dx, dy, dz); const att = 1 / (1 + d * (loud ? .09 : .4)); if (att * gain < .015) return;
     const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(); g.gain.value = gain * att; lp.type = 'lowpass'; lp.frequency.value = clamp(19000 / (1 + d * .09), 700, 19000); pan.pan.value = clamp((dx * this.right.x + dz * this.right.z) / (d + 1) * .85, -1, 1); g.connect(lp).connect(pan); pan.connect(this.master); if (loud || gain > .45) pan.connect(this.rev);
@@ -28,7 +29,7 @@ export class Audio {
     const N = (...a) => this.noise(o, ...a), T = (...a) => this.tone(o, ...a), r = rand(.92, 1.08);
     const shot = (body, crack, len, g) => { N(t, .025, 5200 * r, .5, g * 1.3, 'highpass'); N(t, len, crack * r, .6, g * 1.5, 'lowpass', 160); T(t, .12, body * r, 42, g * 1.4); N(t + .02, len * 2.6, 700, .4, g * .28, 'lowpass', 120); };
     switch (n) {
-      case 'rifle': shot(165, 3600, .17, 1); break; case 'smg': shot(200, 3000, .1, .75); break; case 'pistol': shot(230, 3300, .12, .85); break; case 'shotgun': shot(110, 2400, .3, 1.35); break;
+      case 'rifle': shot(165, 3600, .17, 1); break; case 'smg': shot(200, 3000, .1, .75); break; case 'carbine': shot(190, 4200, .15, .95); break; case 'heavy': shot(120, 3100, .28, 1.25); break; case 'lmg': shot(140, 3000, .2, 1.1); break; case 'magnum': shot(150, 2900, .2, 1.1); break; case 'supp': N(t, .05, 1500 * r, .8, .45, 'lowpass', 300); T(t, .05, 190, 80, .3); N(t + .03, .03, 2700, 5, .25); break; case 'pistol': shot(230, 3300, .12, .85); break; case 'shotgun': shot(110, 2400, .3, 1.35); break;
       case 'boom': N(t, 1.6, 900, .4, 2.6, 'lowpass', 50); T(t, .7, 90, 24, 2.4); N(t, .06, 3000, .4, 2, 'highpass'); break;
       case 'dry': N(t, .02, 3500, 6, .6); T(t, .02, 1900, 900, .15, 'square'); break;
       case 'magout': N(t, .05, 1700, 4, .7); N(t + .05, .05, 900, 3, .6); break; case 'magin': N(t, .04, 1300, 4, .8); N(t + .07, .05, 2400, 6, .9); T(t + .07, .04, 420, 200, .3, 'triangle'); break; case 'shellin': N(t, .05, 1900, 6, .7); N(t + .05, .03, 3100, 6, .5); break;

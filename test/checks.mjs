@@ -1,5 +1,5 @@
 // Groups are independent of each other so they can run in parallel: node test/all.mjs
-export const GROUPS = ['body', 'hands', 'gore', 'raid', 'hostage'];
+export const GROUPS = ['body', 'guns', 'hands', 'gore', 'raid', 'hostage'];
 export default async ({ pg, ok, shot, group }) => {
   const on = g => !group || group === g; let r;
   const ev = (f, a) => pg.evaluate(f, a);
@@ -8,7 +8,7 @@ export default async ({ pg, ok, shot, group }) => {
   if (on('body')) {
   // Balance: everyone stays up while idle, and while the player runs and turns
   r = await ev(() => { start('yard'); let low = 9; run(3, () => { for (const c of game.chars) if (c.state !== 'up') low = -1; }); return { low, h: game.chars.map(c => +c.parts.head.p.y.toFixed(2)) }; }); ok('idle bodies stay balanced', r.low > 0 && r.h.every(h => h > 1.5 && h < 1.75), r.h);
-  r = await ev(() => { const p = game.player; game.keys = { f: 1, sprint: 1 }; let min = 9, mx = 0, falls = 0; run(5, i => { p.yaw += Math.sin(i * .05) * .05; min = Math.min(min, p.parts.head.p.y); mx = Math.max(mx, Math.hypot(p.vel.x, p.vel.z)); if (p.state !== 'up') falls++; }); game.keys = {}; return { min, mx, falls }; }); ok('running and weaving does not trip', r.falls === 0 && r.mx > 4.5 && r.mx < 6.5, r);
+  r = await ev(() => { const p = game.player; game.keys = { f: 1, sprint: 1 }; let min = 9, mx = 0, falls = 0; run(5, i => { p.yaw += Math.sin(i * .05) * .05; min = Math.min(min, p.parts.head.p.y); mx = Math.max(mx, Math.hypot(p.vel.x, p.vel.z)); if (p.state !== 'up') falls++; }); game.keys = {}; return { min, mx, falls }; }); ok('running and weaving does not trip', r.falls === 0 && r.mx > 3.6 && r.mx < 5.2, r);
   // Two hands stay on the rifle
   r = await ev(() => { run(1); const p = game.player, g = p.gun, d = s => p.parts['hand' + s].p, a = g.world(new V3(0, -.03, .03)), b = g.world(g.def.support); return { R: +d('R').distanceTo(a).toFixed(3), L: +d('L').distanceTo(b).toFixed(3) }; }); ok('both hands hold the rifle', r.R < .08 && r.L < .1, r);
   // Shooting
@@ -16,6 +16,12 @@ export default async ({ pg, ok, shot, group }) => {
   // Manual reload, one step at a time
   r = await ev(() => { const p = game.player, g = p.gun, log = []; p.press('R', false); g.mag = 0; g.chambered = false; log.push(p.hint()[0]); p.loadMag(); run(.6); log.push(g.hasMag); p.takeMag(); run(.6); log.push(p.hands.L.item?.kind); p.loadMag(); run(.6); log.push(g.mag); p.rack(); run(.6); log.push(g.mag, g.chambered); return log; }); ok('manual reload: out, take, in, rack', JSON.stringify(r) === '["R",false,"mag",30,29,true]', r);
   for (const [k, need] of [['shotgun', 6], ['smg', 29], ['pistol', 11]]) { r = await ev(k => { start('yard', 0, k === 'pistol' ? 'rifle' : k); const p = game.player; if (k === 'pistol') { run(.3); p.draw(2); run(.5); } const g = p.gun; g.mag = 0; g.chambered = false; if (g.def.pump) g.spent = true; p.autoReload(); run(7); return { t: g.type, mag: g.mag, ch: g.chambered, auto: p.auto }; }, k); ok(`held-R reload on the ${k}`, r.t === k && r.ch && !r.auto && r.mag >= need - 1, r); }
+  }
+  if (on('guns')) { // every gun: held properly, fires, uses its ammunition, and reloads from empty
+  const keys = await ev(() => Object.keys(game.guns)); for (const k of keys) { r = await ev(k => {
+    const d = game.guns[k]; start('yard', 0, d.slot === 1 ? k : 'rifle'); const p = game.player; if (d.slot === 2) { for (const i of [...game.items]) if (i.wearer === p) { p.slots[2] = null; i.dispose(); } p.drop('R'); p.give(k); } p.pitch = .3; run(1); const g = p.gun, hands = +p.parts.handR.p.distanceTo(g.world(new V3(.032, -.04, .035))).toFixed(2), n0 = p.shots || 0; let fired = 0;
+    for (let i = 0; i < 40 && (g.mag || g.chambered); i++) { p.press('R', true); run(.06); p.press('R', false); run(.06); if (d.pump && !g.chambered && g.mag && !p.acts.length) { p.rack(); run(1.1); } if (g.type === 'lmg' && i > 8) g.mag = Math.min(g.mag, 2); } fired = (p.shots || 0) - n0; const empty = !g.chambered && !g.mag; let t = 0; p.autoReload(); while (p.auto && t < 14) { run(.1); t += .1; } run(.2);
+    return { hands, fired, empty, mag: g.mag, ch: g.chambered, t: +t.toFixed(1), up: p.state }; }, k); ok(`${k} fires dry and reloads`, r.hands < .09 && r.fired > 1 && r.empty && r.ch && r.mag > 0 && r.up === 'up', r); await shot('gun-' + k); }
   }
   if (on('hands')) {
   // Pick a ball off the ground, throw it, catch the physics

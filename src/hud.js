@@ -3,7 +3,7 @@ import { ZONE_HP } from './character.js';
 const $ = id => document.getElementById(id);
 
 export class HUD {
-  constructor(game) { this.game = game; this.flash = 0; this.el = {}; for (const i of ['hud', 'handL', 'handR', 'prompt', 'toast', 'feed', 'clock', 'score', 'goal', 'hurt', 'dead', 'blood', 'mark', 'eyelid', 'big']) this.el[i] = $(i); this.zones = Object.fromEntries(Object.keys(ZONE_HP).map(z => [z, $('z-' + z)])); this.c = {}; }
+  constructor(game) { this.game = game; this.flash = 0; this.el = {}; for (const i of ['hud', 'handL', 'handR', 'prompt', 'toast', 'feed', 'clock', 'score', 'netline', 'goal', 'hurt', 'dead', 'blood', 'mark', 'eyelid', 'big']) this.el[i] = $(i); this.zones = Object.fromEntries(Object.keys(ZONE_HP).map(z => [z, $('z-' + z)])); this.c = {}; }
   set(k, v) { if (this.c[k] === v) return; this.c[k] = v; this.el[k].textContent = v; }
   toast(t, s = 2.6) { this.set('toast', t); this.el.toast.classList.add('on'); this.tt = s; }
   announce(t, s = 3) { this.set('big', t); this.el.big.classList.add('on'); this.bt = s; }
@@ -12,7 +12,7 @@ export class HUD {
   hand(s) {
     const p = this.game.player, h = p.hands[s], it = h.item, btn = s === 'R' ? 'LMB' : 'RMB'; let name = 'empty', sub = `${btn} reach, grab, punch`;
     if (!p.handOk(s)) { name = p.parts['hand' + s].attached ? 'broken' : 'gone'; sub = 'unusable'; }
-    else if (it?.kind === 'gun') { const g = it, r = g.def.pump ? g.mag / g.def.cap : g.mag / g.def.cap; const load = !g.def.pump && !g.hasMag ? 'no magazine' : g.mag === 0 ? 'empty' : r > .85 ? 'full' : r > .55 ? 'over half' : r > .3 ? 'under half' : 'nearly empty'; name = g.def.short; const n = g.def.mag ? (p.spare[g.type]?.length || 0) + ' mags' : p.shells + ' shells'; sub = `${load}, ${g.chambered ? 'chambered' : 'not chambered'}, ${n}${g.def.auto ? (g.fireAuto ? ', auto' : ', single') : ''}`; }
+    else if (it?.kind === 'gun') { const g = it, r = g.def.pump ? g.mag / g.def.cap : g.mag / g.def.cap; const single = g.def.pump || g.def.brk, load = g.open ? `open, ${g.mag} in` : !single && !g.hasMag ? 'no magazine' : g.mag === 0 ? 'empty' : r > .85 ? 'full' : r > .55 ? 'over half' : r > .3 ? 'under half' : 'nearly empty'; name = g.def.short; const n = g.def.mag ? (p.spare[g.type]?.length || 0) + ' mags' : (p.loose[g.type] || 0) + (g.def.round === 'shell' ? ' shells' : ' cartridges'); sub = `${load}, ${g.def.brk ? g.open ? 'not ready' : 'closed' : g.chambered ? 'chambered' : 'not chambered'}, ${n}${g.def.auto ? (g.fireAuto ? ', auto' : ', single') : ''}`; }
     else if (it?.kind === 'mag') { name = 'magazine'; sub = `${it.rounds} rounds for the ${it.def.short}`; } else if (it) { name = it.name; sub = h.wind > .05 ? `winding up ${Math.round(h.wind * 100)}%` : `hold ${btn}, release to throw`; }
     else if (h.act) { name = 'busy'; sub = p.auto ? 'reloading' : 'working'; } else if (h.grab) { name = 'gripping'; sub = 'release to let go'; } else if (p.bandaging > 0) { name = 'bandaging'; sub = 'hold still'; }
     else if (p.gun && p.gun.hand !== s && p.freeSupport(p.gun)) { name = p.gun.def.two ? 'on the foregrip' : 'free'; sub = `${btn} aim`; }

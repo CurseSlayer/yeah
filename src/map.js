@@ -92,8 +92,8 @@ export class GameMap {
   }
   window(axis, x, y, z, w, h) {
     const n = axis === 'x' ? V(0, 0, 1) : V(1, 0, 0), m = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? w : .012, h, axis === 'x' ? .012 : w), this.M.glass); m.position.set(x, y, z); this.scene.add(m);
-    const g = { broken: false }, col = this.phys.staticBox(x, y, z, axis === 'x' ? w / 2 : .02, h / 2, axis === 'x' ? .02 : w / 2, { kind: 'glass', surf: 'glass', break: (p, d) => { if (g.broken) return; g.broken = true; m.visible = false; col.setEnabled(false); const s = Math.sign(d.dot(n)) || 1; this.game.fx.glass(V(x, y, z), n.clone().multiplyScalar(s), w, h); this.game.audio.at('glass', p, 1); } });
-    g.reset = () => { g.broken = false; m.visible = true; col.setEnabled(true); }; this.glasses.push(g);
+    const g = { broken: false, id: this.glasses.length }, col = this.phys.staticBox(x, y, z, axis === 'x' ? w / 2 : .02, h / 2, axis === 'x' ? .02 : w / 2, { kind: 'glass', surf: 'glass', break: (p, d) => { if (g.broken) return; g.broken = true; this.game.net?.glass(g.id, p, d); m.visible = false; col.setEnabled(false); const s = Math.sign(d.dot(n)) || 1; this.game.fx.glass(V(x, y, z), n.clone().multiplyScalar(s), w, h); this.game.audio.at('glass', p, 1); } });
+    g.reset = () => { g.broken = false; m.visible = true; col.setEnabled(true); }; g.smash = (p, d) => col && this.phys.meta.get(col.handle).break(p || V(x, y, z), d || n); this.glasses.push(g);
     this.kit.box(axis === 'x' ? .04 : .05, h, axis === 'x' ? .05 : .04, '#59605b', x, y, z); this.solids.push({ x, z, y0: y - h / 2, y1: y + h / 2, hx: axis === 'x' ? w / 2 : .1, hz: axis === 'x' ? .1 : w / 2, ry: 0 });
   }
   prop(type, x, y, z, ry = 0) {
