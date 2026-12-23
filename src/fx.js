@@ -1,0 +1,136 @@
+// Blood, holes, smoke, brass. All pooled instanced meshes so a messy round stays cheap.
+import * as THREE from 'three';
+import { V, Q, STATIC, PROP, rand, clamp, lerp } from './physics.js';
+import { Kit } from './mesh.js';
+
+const UP = V(0, 1, 0), Z = V(0, 0, 1), m4 = new THREE.Matrix4(), q1 = Q(), q2 = Q(), s1 = V(), v1 = V(), v2 = V(), col = new THREE.Color();
+const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function canvasTex(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); draw(g, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
+}
+const splatTex = seed => canvasTex(96, (g, S) => {
+  const c = S / 2; g.fillStyle = '#fff'; 
+  const blob = (x, y, r) => { g.beginPath(); for (let i = 0; i <= 22; i++) { const a = i / 22 * 6.283, k = r * (1 + Math.sin(a * 3 + seed * x) * .1 + Math.sin(a * 5 + y) * .1); g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); } g.fill(); };
+  if (seed === 0) { blob(c, c, S * .4); for (let i = 0; i < 12; i++) { const a = rand(6.28); blob(c + Math.cos(a) * S * .3, c + Math.sin(a) * S * .3, S * rand(.06, .14)); } } // pool
+  else {
+    blob(c, c, S * .15);
+    for (let i = 0; i < 26; i++) { const a = rand(6.28), d = S * rand(.12, .46), r = S * rand(.006, .035) * (1.3 - d / S); blob(c + Math.cos(a) * d, c + Math.sin(a) * d, r); if (Math.random() < .4) { g.lineWidth = r * 1.1; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * d, c + Math.sin(a) * d); g.stroke(); } }
+  }
+});
+const holeTex = () => canvasTex(64, (g, S) => {
+  const c = S / 2; let r = g.createRadialGradient(c, c, 0, c, c, c); r.addColorStop(0, 'rgba(8,8,8,1)'); r.addColorStop(.25, 'rgba(14,13,12,1)'); r.addColorStop(.34, 'rgba(140,134,124,.75)'); r.addColorStop(.6, 'rgba(120,115,106,.35)'); r.addColorStop(1, 'rgba(120,115,106,0)'); g.fillStyle = r; g.fillRect(0, 0, S, S);
+});
+
+export class FX {
+  constructor(game) {
+    this.game = game; const sc = game.scene;
+    const inst = (geo, mat, n, cols) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) { m.setMatrixAt(i, HIDE); if (cols) m.setColorAt(i, col.set('#fff')); } sc.add(m); return m; };
+    const plane = new THREE.PlaneGeometry(1, 1);
+    const wet = t => new THREE.MeshStandardMaterial({ map: t, alphaTest: .35, roughness: .22, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.splats = [splatTex(1), splatTex(2)].map(t => ({ m: inst(plane, wet(t), 260, true), i: 0, n: 260 })); this.splats.forEach(s => (s.m.receiveShadow = true));
+    this.pools = { m: inst(plane, wet(splatTex(0)), 60, true), i: 0, n: 60, list: [] }; this.pools.m.receiveShadow = true;
+    this.holes = { m: inst(plane, new THREE.MeshBasicMaterial({ map: holeTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 220), i: 0, n: 220 };
+    this.dropM = inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#6a0506', roughness: .15 }), 360); this.drops = []; this.dropM.castShadow = false;
+    const cs = new Kit(); cs.cyl(.0055, .036, '#c39a45', 0, 0, 0).cyl(.0062, .003, '#a07a30', 0, 0, .017);
+    const cg = cs.geo(); this.caseM = inst(cg, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .8, roughness: .3 }), 90); this.cases = []; this.caseI = 0;
+    this.wetSpots = [];
+    // soft particles
+    const N = this.N = 420, g = new THREE.BufferGeometry(); this.pt = { p: new Float32Array(N * 3), c: new Float32Array(N * 4), s: new Float32Array(N), list: [] };
+    g.setAttribute('position', new THREE.BufferAttribute(this.pt.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.pt.c, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.pt.s, 1));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 700 } },
+      vertexShader: 'attribute vec4 col;attribute float size;varying vec4 vC;varying float vR;uniform float h;void main(){vC=col;vR=col.r*37.+col.g*91.+float(gl_VertexID)*1.7;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*h/-m.z,h*.9);gl_Position=projectionMatrix*m;}',
+      fragmentShader: 'varying vec4 vC;varying float vR;void main(){vec2 q=gl_PointCoord-.5;float s=sin(vR),c=cos(vR);q=mat2(c,-s,s,c)*q;if(max(abs(q.x),abs(q.y))>.35)discard;float a=vC.a;if(a<.004)discard;gl_FragColor=vec4(vC.rgb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    this.points.frustumCulled = false; this.points.renderOrder = 5; sc.add(this.points);
+    this.flashL = new THREE.PointLight('#ffb765', 0, 11, 1.6); sc.add(this.flashL);
+    const ft = canvasTex(128, (x, S) => { const c = S / 2; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + rand(.4), l = c * rand(.55, 1); x.save(); x.translate(c, c); x.rotate(a); const gr = x.createLinearGradient(0, 0, l, 0); gr.addColorStop(0, 'rgba(255,244,205,1)'); gr.addColorStop(1, 'rgba(255,120,20,0)'); x.fillStyle = gr; x.beginPath(); x.moveTo(0, -8); x.lineTo(l, 0); x.lineTo(0, 8); x.fill(); x.restore(); } });
+    this.flashes = [0, 1, 2, 3].map(() => { const m = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: ft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); const a = new THREE.Mesh(plane, mat), b = new THREE.Mesh(plane, mat); b.rotation.y = Math.PI / 2; b.scale.x = 1.7; m.add(a, b); m.visible = false; sc.add(m); return m; }); this.fi = 0;
+  }
+
+  clear() {
+    for (const s of [...this.splats, this.pools, this.holes]) { for (let i = 0; i < s.n; i++) s.m.setMatrixAt(i, HIDE); s.m.instanceMatrix.needsUpdate = true; }
+    this.pools.list.length = 0; this.drops.length = 0; this.cases.length = 0; this.pt.list.length = 0; this.wetSpots.length = 0;
+    for (let i = 0; i < 90; i++) this.caseM.setMatrixAt(i, HIDE); this.caseM.instanceMatrix.needsUpdate = true;
+  }
+
+  decal(set, p, n, sx, sy, color) {
+    const i = set.i = (set.i + 1) % set.n; q1.setFromUnitVectors(Z, n); if (n.y < .5) { v1.copy(UP).addScaledVector(n, -n.y).normalize(); m4.lookAt(n, v2.set(0, 0, 0), v1); q1.setFromRotationMatrix(m4); } else q1.multiply(q2.setFromAxisAngle(Z, rand(6.28)));
+    m4.compose(v1.copy(p).addScaledVector(n, .011 + Math.random() * .004), q1, s1.set(sx, sy, 1)); set.m.setMatrixAt(i, m4); set.m.instanceMatrix.needsUpdate = true;
+    if (color) { set.m.setColorAt(i, color); set.m.instanceColor.needsUpdate = true; } return i;
+  }
+  splat(p, n, size) {
+    const wall = Math.abs(n.y) < .5, set = this.splats[Math.random() * 2 | 0];
+    this.decal(set, p, n, size * rand(.8, 1.2), size * (wall ? rand(1.1, 1.9) : rand(.8, 1.2)), col.set('#5e0406').multiplyScalar(rand(.55, 1)));
+    if (!wall && size > .12) { this.wetSpots.push({ x: p.x, z: p.z, r: size * .4 }); if (this.wetSpots.length > 60) this.wetSpots.shift(); }
+  }
+  pool(at, size, w) {
+    if (this.game.gore === 0) return; let e = w.poolRef;
+    if (!e || e.p.distanceTo(at) > .7) {
+      const h = this.game.phys.cast(at, { x: 0, y: -1, z: 0 }, 1.2, STATIC); if (!h || h.n.y < .7) return;
+      e = w.poolRef = { p: V(at.x, at.y - h.t, at.z), n: h.n, s: .08, t: .1, rot: rand(6.28), ar: rand(.8, 1.25), i: (this.pools.i = (this.pools.i + 1) % 60) };
+      this.pools.list = this.pools.list.filter(o => o.i !== e.i); this.pools.list.push(e); this.pools.m.setColorAt(e.i, col.set('#4c0304')); this.pools.m.instanceColor.needsUpdate = true;
+    }
+    e.t = Math.max(e.t, size * 1.9); this.wetSpots.push({ x: e.p.x, z: e.p.z, r: e.t * .4 }); if (this.wetSpots.length > 60) this.wetSpots.shift();
+  }
+  isWet(p) { return this.wetSpots.some(w => (w.x - p.x) ** 2 + (w.z - p.z) ** 2 < w.r * w.r); }
+  footprint(p, yaw, k) { q1.setFromAxisAngle(UP, yaw).multiply(q2.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)); const set = this.splats[0], i = set.i = (set.i + 1) % set.n; m4.compose(v1.set(p.x, p.y - .032, p.z), q1, s1.set(.17, .42, 1)); set.m.setMatrixAt(i, m4); set.m.setColorAt(i, col.set('#4a0405').lerp(new THREE.Color('#6b5a50'), 1 - k)); set.m.instanceMatrix.needsUpdate = set.m.instanceColor.needsUpdate = true; }
+
+  addDrop(p, v, s) { if (this.drops.length < 360) this.drops.push({ p: p.clone(), v, s, life: 2.4 }); }
+  blood(at, dir, n, sp = 2) {
+    if (this.game.gore === 0) return this.puff(at, dir, 3, '#b8b2a6'); n *= this.game.gore === 1 ? .5 : 1;
+    for (let i = 0; i < n; i++) this.addDrop(at, V(dir.x, dir.y, dir.z).multiplyScalar(sp * rand(.2, 1.2)).add({ x: rand(-1, 1) * sp * .35, y: rand(-.2, 1) * sp * .45, z: rand(-1, 1) * sp * .35 }), rand(.003, .011));
+    this.particle(at, V(dir.x, dir.y, dir.z).multiplyScalar(.7), .11 + n * .006, .32, .34, '#5a0808', .7, .4); for (let i = 0; i < Math.min(5, n * .3); i++) this.particle(at, V(dir.x, dir.y, dir.z).multiplyScalar(rand(.3, 2)).add({ x: rand(-.7, .7), y: rand(-.2, .9), z: rand(-.7, .7) }), .05, rand(.14, .3), rand(.3, .55), i % 2 ? '#6e0a0a' : '#3d0404', .75, 3, -2);
+  }
+  spray(at, dir, n) { this.blood(at, dir, n, 5.5); const h = this.game.phys.cast(at, dir, 3.2, STATIC); if (h && this.game.gore) this.splat(V().copy(at).addScaledVector(dir, h.t), h.n, rand(.35, .7) * (1.2 - h.t * .2)); }
+  drop(at, v, rate) { this.addDrop(at, v, .004 + Math.min(.006, rate * .0015)); }
+  gibs(at, dir, n) { for (let i = 0; i < n; i++) this.addDrop(at, V(dir.x, dir.y, dir.z).multiplyScalar(rand(1, 3)).add({ x: rand(-1.5, 1.5), y: rand(.5, 3), z: rand(-1.5, 1.5) }), rand(.014, .028)); }
+  particle(p, v, s0, s1, life, color, a, drag = 1.5, rise = 0, add) { if (this.pt.list.length < this.N) this.pt.list.push({ p: V(p.x, p.y, p.z), v, s0, s1, life, t: 0, c: new THREE.Color(color), a, drag, rise }); }
+  puff(at, n, k, color) { for (let i = 0; i < k; i++) this.particle(at, V(n.x, n.y, n.z).multiplyScalar(rand(.4, 2.2)).add({ x: rand(-.4, .4), y: rand(-.1, .6), z: rand(-.4, .4) }), .04, rand(.25, .5), rand(.4, .9), color, .5, 4); }
+  impact(p, n, surf, dir, isStatic) {
+    const C = { metal: '#8d8f90', wood: '#8a6a48', dirt: '#5e5344', rubber: '#333' }[surf] || '#b9b4aa';
+    this.puff(p, n, surf === 'metal' ? 2 : 5, C);
+    if (surf === 'metal' || Math.random() < .25) for (let i = 0; i < 5; i++) this.particle(p, V().copy(dir).reflect(n).multiplyScalar(rand(2, 6)).add({ x: rand(-1.5, 1.5), y: rand(0, 2), z: rand(-1.5, 1.5) }), .018, .005, rand(.12, .3), '#ffcf70', 1, .5, -9);
+    if (isStatic) this.decal(this.holes, p, n, rand(.07, .11), rand(.07, .11));
+  }
+  muzzle(p, dir, d) {
+    const f = this.flashes[this.fi = (this.fi + 1) % 4], big = d.pellets ? 1.5 : d.slot === 2 ? .7 : 1; f.position.copy(p).addScaledVector(dir, .05); f.quaternion.setFromUnitVectors(Z, dir).multiply(q1.setFromAxisAngle(Z, rand(6.28))); f.scale.setScalar(rand(.2, .34) * big); f.visible = true; f.t = .04;
+    this.flashL.position.copy(p).addScaledVector(dir, .25); this.flashL.intensity = 14 * big;
+    for (let i = 0; i < 3 * big; i++) this.particle(p, V().copy(dir).multiplyScalar(rand(.6, 2.4)).add({ x: rand(-.2, .2), y: rand(0, .4), z: rand(-.2, .2) }), .05, rand(.3, .6), rand(.5, 1.2), '#a9a6a0', .2, 3, .25);
+  }
+  casing(g, live) {
+    const q = Q().copy(g.body.rotation()), p = g.world(g.def.eject), v = V(rand(1.4, 2.4), rand(1, 1.9), rand(0, .7)).applyQuaternion(q).add(g.v || V());
+    const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.pump ? 1.9 : g.type === 'rifle' ? 1.05 : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
+  }
+  explosion(p) {
+    this.flashL.position.copy(p).y += .5; this.flashL.intensity = 160;
+    for (let i = 0; i < 26; i++) this.particle(p, V(rand(-5, 5), rand(1, 7), rand(-5, 5)), .3, rand(1.4, 2.8), rand(.8, 2.4), i % 3 ? '#4a4641' : '#8d857a', .6, 2.6, .5);
+    for (let i = 0; i < 14; i++) this.particle(p, V(rand(-4, 4), rand(1, 5), rand(-4, 4)), .5, .1, rand(.1, .28), '#ffb347', .95, 2);
+    for (let i = 0; i < 30; i++) this.particle(p, V(rand(-14, 14), rand(2, 13), rand(-14, 14)), .04, .01, rand(.3, .8), '#ffd27a', 1, .6, -9);
+    const h = this.game.phys.cast(v2.copy(p).add({ x: 0, y: .2, z: 0 }), { x: 0, y: -1, z: 0 }, 1.5, STATIC); if (h) for (let i = 0; i < 3; i++) this.decal(this.holes, V(p.x, p.y + .2 - h.t, p.z), h.n, rand(1.4, 2.2), rand(1.4, 2.2));
+  }
+  glass(p, n, w, h) { for (let i = 0; i < 34; i++) this.particle(V(p.x + (Math.abs(n.z) > .5 ? rand(-w, w) / 2 : 0), p.y + rand(-h, h) / 2, p.z + (Math.abs(n.x) > .5 ? rand(-w, w) / 2 : 0)), V(n.x * rand(.5, 3) + rand(-.5, .5), rand(-1, 1), n.z * rand(.5, 3) + rand(-.5, .5)), .03, .03, rand(.4, .9), '#cfe3e2', .8, .1, -9); }
+
+  frame(dt) {
+    const phys = this.game.phys; let casts = 0;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i]; d.v.y -= 9.81 * dt; d.life -= dt; const L = d.v.length(), step = L * dt; let kill = d.life <= 0;
+      if (casts < 90 && step > 0) { casts++; v1.copy(d.v).divideScalar(L); const h = phys.cast(d.p, v1, step + .01, STATIC); if (h) { v2.copy(d.p).addScaledVector(v1, h.t); this.splat(v2, h.n, clamp(d.s * rand(24, 46), .1, .6)); if (Math.random() < .2) this.game.audio.at('drip', v2, .25); kill = true; } }
+      if (kill || d.p.y < -1) { this.drops.splice(i, 1); continue; } d.p.addScaledVector(d.v, dt);
+    }
+    for (let i = 0; i < Math.max(this.drops.length, this.lastDrops || 0); i++) { const d = this.drops[i]; if (!d) { this.dropM.setMatrixAt(i, HIDE); continue; } const L = d.v.length() || 1; q1.setFromUnitVectors(UP, v1.copy(d.v).divideScalar(L)); this.dropM.setMatrixAt(i, m4.compose(d.p, q1, s1.set(d.s * .8, d.s * (1 + L * .35), d.s * .8))); }
+    this.lastDrops = this.drops.length; this.dropM.instanceMatrix.needsUpdate = true;
+    let pch = false; for (const e of this.pools.list) if (e.s < e.t - .002) { e.s = lerp(e.s, e.t, Math.min(1, dt * .35)); q1.setFromUnitVectors(Z, e.n).multiply(q2.setFromAxisAngle(Z, e.rot)); this.pools.m.setMatrixAt(e.i, m4.compose(v1.copy(e.p).addScaledVector(e.n, .0125), q1, s1.set(e.s * e.ar, e.s, 1))); pch = true; } if (pch) this.pools.m.instanceMatrix.needsUpdate = true;
+    for (const c of this.cases) if (!c.rest) {
+      c.v.y -= 9.81 * dt; const L = c.v.length(); v1.copy(c.v).divideScalar(L || 1); const h = phys.cast(c.p, v1, L * dt + .008, STATIC | PROP);
+      if (h) { c.v.reflect(h.n).multiplyScalar(.38); c.w.multiplyScalar(.5); if (c.bounces++ < 2) this.game.audio.at('case', c.p, .25); if (c.bounces > 4 || c.v.length() < .3) c.rest = true; } else c.p.addScaledVector(c.v, dt);
+      const w = c.w.length(); if (w > .1) c.q.premultiply(q1.setFromAxisAngle(v2.copy(c.w).divideScalar(w), w * dt)); this.caseM.setMatrixAt(c.i, m4.compose(c.p, c.q, s1.setScalar(c.s)));
+    } this.caseM.instanceMatrix.needsUpdate = true;
+    const P = this.pt; let n = 0;
+    for (let i = P.list.length - 1; i >= 0; i--) { const o = P.list[i]; o.t += dt; if (o.t >= o.life) { P.list.splice(i, 1); continue; } o.v.multiplyScalar(Math.exp(-o.drag * dt)); o.v.y += o.rise * dt; o.p.addScaledVector(o.v, dt); }
+    for (const o of P.list) { const k = o.t / o.life; P.p.set([o.p.x, o.p.y, o.p.z], n * 3); P.c.set([o.c.r, o.c.g, o.c.b, o.a * (1 - k)], n * 4); P.s[n++] = lerp(o.s0, o.s1, Math.sqrt(k)); }
+    const g = this.points.geometry; g.setDrawRange(0, n); for (const a of ['position', 'col', 'size']) g.attributes[a].needsUpdate = true;
+    this.flashL.intensity *= Math.exp(-dt * 26); if (this.flashL.intensity < .05) this.flashL.intensity = 0;
+    for (const f of this.flashes) if (f.visible && (f.t -= dt) <= 0) f.visible = false;
+  }
+}
