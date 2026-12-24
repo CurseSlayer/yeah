@@ -1,6 +1,6 @@
 # Routine Entry
 
-A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, and patch people up organ by organ. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
+A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, bolt parts onto 31 guns, and patch people up organ by organ. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
 
 ## Play
 
@@ -32,7 +32,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 
 ## Modes
 
-- **Sandbox**: `Q` opens the spawn menu with props, every weapon, medicine, balls and people (dummies, enemies, friends, civilians, bodies). `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
+- **Sandbox**: `Q` opens the spawn menu with props, every weapon, attachments, armour, medicine, balls and people of different sizes. `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
 - **Homicide**: eight strangers in the works. One is a murderer with a knife, one has a revolver, and nobody is told who. Shoot an innocent and you drop the gun.
 - **Raid**: 4 against 4, first to three rounds. Play either side.
 - **Hostage**: find the captive, cut them loose, walk them to the van.
@@ -46,6 +46,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 | F | Rack the action, pump, work the bolt or lever, close the gun |
 | 1, 2, 3, 4 | Long gun, pistol, blade, grenade |
 | X, N, B | Swap hands, drop, single or automatic fire |
+| L | Laser and torch on or off |
 | WASD, Shift, C, Space | Move, run, crouch, jump |
 | Alt with A or D | Lean |
 | G | Go limp, or get up again. At a run it is a dive. While down you can shoot, wriggle, and pull yourself along with your hands |
@@ -79,15 +80,33 @@ There is no health bar. A bullet or blade follows a line through the body, and w
 
 The numbers are tuned for a game. This is not medical advice.
 
+## Bodies, faces and armour
+
+- **Size**: everybody has their own height and build. Heavy people are harder to knock down and bleed out more slowly, but run and turn slowly. Choose your own under **Body and armour**.
+- **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
+- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. **Options** has a setting for less gore, or none.
+- **Armour** stops a set number of hits, shown next to your body in the corner. A stopped round still hurts. Pick up a vest or helmet to wear it; the old one drops.
+
+| Armour | Stops | Hits | Weight |
+| --- | --- | --- | --- |
+| Soft vest | Pistols, buckshot, knives | 5 | 2.6 kg |
+| Plate carrier | Rifles, front and back only | 4 | 7.5 kg |
+| Heavy armour | Hunting rifles, sides and groin too | 7 | 13 kg |
+| Steel helmet | Weak pistol rounds | 2 | 1.3 kg |
+| Ballistic helmet | Pistols and magnums | 3 | 1.6 kg |
+| Visor helmet | The same and a little more, face too | 4 | 3.4 kg |
+
+Glancing or weak hits use up less than a whole one, and hard ones more.
+
 ## Guns
 
-All 22 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
+All 31 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
 
 | Gun | Type |
 | --- | --- |
 | Zarya R5 rifle | 5.6 mm, automatic, the standard issue |
-| Halden C9 carbine | 5.6 mm, light, quick, red-dot sight |
-| Morava M8 marksman rifle | 7.6 mm, single shots, 3x scope |
+| Halden C9 carbine | 5.6 mm, light, quick, takes any sight |
+| Morava M8 marksman rifle | 7.6 mm, single shots, usually with a scope |
 | Tundra 31 bolt rifle | 7.6 mm, five rounds, worked by hand |
 | Osa 9 submachine gun | 9 mm, automatic, easy to hold |
 | Shepot 9S suppressed gun | Slow 9 mm, hard to hear across the yard |
@@ -107,6 +126,17 @@ All 22 are made up, with ordinary calibres and mechanisms. Load them the way the
 | Berkut 50 pistol | Seven enormous rounds and a sore wrist |
 | Stoyan 45 pistol | 11 mm, eight slow heavy rounds |
 | Mysh 22 pocket pistol | Weak and quiet, disappears in a coat |
+| Halden K7 short carbine | 5.6 mm with hardly any barrel: loud and quick through doors |
+| Sokol B3 burst rifle | 5.6 mm, three rounds for every pull |
+| Shershen 9 machine pistol | 9 mm at eighteen rounds a second |
+| Kirpich 45 submachine gun | 11 mm, slow and heavy |
+| Kaban 76 belt machine gun | 7.6 mm, a hundred rounds in a box |
+| Belka 22 small-bore rifle | Nearly silent, nearly harmless |
+| Dubrava 12 double shotgun | Two long barrels, breaks open to load |
+| Tuman 40 grenade launcher | One round that bursts where it lands |
+| Rys 38 short revolver | Five rounds and two inches of barrel |
+
+Most guns take attachments, chosen on the **Guns** page or from the sandbox's spawn menu: sights (red dot, holographic, 2x, 4x, 8x), muzzles (suppressor, brake, flash hider, choke, long barrel), grips and a bipod, a laser and a torch, and extended or quick magazines. Each one changes the numbers and the model.
 
 There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox a tractor beam that carries and freezes things.
 
@@ -114,6 +144,8 @@ There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox 
 
 - `src/character.js`: 15 jointed rigid bodies per person. Two-bone IK gives each limb a target pose and limited "muscles" chase it, so bumps, recoil and wounds all disturb it. When the muscles let go, the same body becomes a ragdoll with joint limits and drag. Also stepping, balance, hands, reloading and first aid.
 - `src/health.js`: organs, arteries, blood, breath, pain, consciousness and medicine.
+- `src/charmesh.js`, `src/face.js`, `src/wounds.js`, `src/armor.js`: what people look like, their expressions, the damage done to them, and what they wear.
+- `src/attach.js`, `src/bench.js`: gun attachments, and the menu pages for guns and bodies.
 - `src/sandbox.js`, `src/medic.js`, `src/icons.js`: the spawn menu, the body screen, and the pictures in them.
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.

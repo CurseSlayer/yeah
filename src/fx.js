@@ -94,7 +94,7 @@ export class FX {
     if (isStatic) this.decal(this.holes, p, n, rand(.07, .11), rand(.07, .11));
   }
   muzzle(p, dir, d) {
-    const f = this.flashes[this.fi = (this.fi + 1) % 4], big = d.quiet ? .3 : d.pellets ? 1.5 : d.slot === 2 && !d.brk ? .7 : 1; f.position.copy(p).addScaledVector(dir, .05); f.quaternion.setFromUnitVectors(Z, dir).multiply(q1.setFromAxisAngle(Z, rand(6.28))); f.scale.setScalar(rand(.2, .34) * big); f.visible = true; f.t = .04;
+    const f = this.flashes[this.fi = (this.fi + 1) % 4], big = (d.launch ? .5 : d.pellets ? 1.5 : d.slot === 2 && !d.brk ? .7 : 1) * (d.att?.[1] ? d.flash : d.quiet ? .3 : 1); f.position.copy(p).addScaledVector(dir, .05); f.quaternion.setFromUnitVectors(Z, dir).multiply(q1.setFromAxisAngle(Z, rand(6.28))); f.scale.setScalar(rand(.2, .34) * big); f.visible = true; f.t = .04;
     this.flashL.position.copy(p).addScaledVector(dir, .25); this.flashL.intensity = 14 * big;
     for (let i = 0; i < 3 * big; i++) this.particle(p, V().copy(dir).multiplyScalar(rand(.6, 2.4)).add({ x: rand(-.2, .2), y: rand(0, .4), z: rand(-.2, .2) }), .05, rand(.3, .6), rand(.5, 1.2), '#a9a6a0', .2, 3, .25);
   }

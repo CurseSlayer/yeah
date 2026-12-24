@@ -1,7 +1,7 @@
 // Recorded sounds from sounds/ (all public domain, see sounds/CREDITS.md). What has no recording, or has not loaded yet, is synthesised.
 import { rand, clamp } from './physics.js';
 
-const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom', 'battle', 'bullpup', 'light', 'autoshot', 'big', 'lever', 'drum', 'handcannon', 'tiny']);
+const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom', 'battle', 'bullpup', 'light', 'autoshot', 'big', 'lever', 'drum', 'handcannon', 'tiny', 'supr', 'thump']);
 
 // name: [how many takes, volume]. The file for take 2 of rifle is sounds/rifle-2.mp3
 export const CLIPS = {
@@ -9,7 +9,7 @@ export const CLIPS = {
   magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
   doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
   cloth: [2, 0.3], tape: [1, 0.5], pin: [1, 0.5], ui: [1, 0.35], pain: [6, 0.7], death: [4, 0.8], smg: [5, 0.75], shotgun: [4, 1.2], supp: [2, 0.3],
-  battle: [3, 1.05], bullpup: [2, 0.9], light: [2, 0.6], autoshot: [2, 1.2], big: [2, 1.5], lever: [2, 1], drum: [3, 0.75], handcannon: [2, 1.1], tiny: [2, 0.4]
+  battle: [3, 1.05], bullpup: [2, 0.9], light: [2, 0.6], autoshot: [2, 1.2], big: [2, 1.5], lever: [2, 1], drum: [3, 0.75], handcannon: [2, 1.1], tiny: [2, 0.4], supr: [2, 0.42], thump: [2, 1]
 };
 
 export class Audio {
@@ -49,7 +49,7 @@ export class Audio {
     this.play(name, g, t, opt); setTimeout(() => pan.disconnect(), 3000);
   }
   play(n, o, t, opt) {
-    if (n === 'voice' ? this.sample(opt.kind, o, t, .75 + (opt.pitch || 1) * .25) : this.sample(n, o, t, n === 'lmg' ? .93 : 1)) return;
+    if (n === 'voice' ? this.sample(opt.kind, o, t, .75 + (opt.pitch || 1) * .25) : this.sample(n, o, t, (n === 'lmg' ? .93 : 1) * (opt?.rate || 1))) return;
     const N = (...a) => this.noise(o, ...a), T = (...a) => this.tone(o, ...a), r = rand(.92, 1.08);
     const shot = (body, crack, len, g) => { N(t, .025, 5200 * r, .5, g * 1.3, 'highpass'); N(t, len, crack * r, .6, g * 1.5, 'lowpass', 160); T(t, .12, body * r, 42, g * 1.4); N(t + .02, len * 2.6, 700, .4, g * .28, 'lowpass', 120); };
     switch (n) {

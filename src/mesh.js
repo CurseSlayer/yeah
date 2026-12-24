@@ -66,6 +66,16 @@ export function loft(rings, seg = 12, square = 0) {
   return g;
 }
 
+// More rings between the given ones, eased so the outline stays round. Bodies need spare vertices to be dented and soaked.
+export function dense(rings, n) {
+  const N = rings.length - 1, y0 = rings[0][0], y1 = rings[N][0], out = [], at = (i, j) => rings[Math.max(0, Math.min(N, i))][j] || 0;
+  for (let q = 0; q <= n; q++) {
+    const y = y0 + (y1 - y0) * q / n; let i = 0; while (i < N - 1 && rings[i + 1][0] <= y) i++; const h = rings[i + 1][0] - rings[i][0], t = h ? (y - rings[i][0]) / h : 0, r = [y];
+    for (let j = 1; j < 5; j++) { const a = at(i, j), b = at(i + 1, j), ma = (b - at(i - 1, j)) / Math.max(1e-4, rings[i + 1][0] - at(i - 1, 0)) * h * .8, mb = (at(i + 2, j) - a) / Math.max(1e-4, at(i + 2, 0) - rings[i][0]) * h * .8, t2 = t * t, t3 = t2 * t; r.push((2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * ma + (-2 * t3 + 3 * t2) * b + (t3 - t2) * mb); }
+    r.push(rings[t > .5 ? i + 1 : i][5]); out.push(r);
+  } return out;
+}
+
 export class Kit {
   constructor() { this.g = []; }
   add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics sandbox and shooter that runs in the browser. Spawn props, people and invented guns from a menu, go limp and get up again, and treat wounds organ by organ with bandages, tourniquets and CPR. Each mouse button works one hand. Sandbox, homicide, raid and hostage modes, against bots or online with friends using a game code, in a low-poly 1990s factory with green and yellow light.">
+<meta name="claude:search" content="A first-person physics sandbox and shooter that runs in the browser. Spawn props, people armour and 31 invented guns with attachments from a menu, choose your height and weight, and treat wounds organ by organ. Faces show pain and fear, and armour wears out. Each mouse button works one hand. Sandbox, homicide, raid and hostage modes, against bots or online with friends using a game code, in a low-poly 1990s factory with green and yellow light.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -23,7 +23,7 @@
     <div id="body"><svg viewBox="0 0 60 120" aria-label="Body condition"><g>
       <ellipse id="z-head" cx="30" cy="11" rx="8" ry="10"/><path id="z-chest" d="M18 24h24l2 24H16z"/><path id="z-gut" d="M17 50h26l1 15H16z"/>
       <path id="z-armL" d="M15 25l-6 3-5 32 6 1 6-26z"/><path id="z-armR" d="M45 25l6 3 5 32-6 1-6-26z"/>
-      <path id="z-legL" d="M16 67h13l-2 48h-9z"/><path id="z-legR" d="M31 67h13l-2 48h-9z"/></g></svg><div id="tube"><i id="blood"></i></div></div>
+      <path id="z-legL" d="M16 67h13l-2 48h-9z"/><path id="z-legR" d="M31 67h13l-2 48h-9z"/></g></svg><div id="tube"><i id="blood"></i></div><div id="armor"></div></div>
     <div id="handR" class="hand"><b></b><span></span></div></div>
 </div>
 
@@ -48,7 +48,8 @@
       <button type="button" id="resume" hidden>Resume</button>
       <button type="button" data-page="play">New game</button>
       <button type="button" data-page="online">Join a game</button>
-      <button type="button" data-page="kitpage">Loadout</button>
+      <button type="button" data-page="kitpage">Guns</button>
+      <button type="button" data-page="bodypage">Body and armour</button>
       <button type="button" data-page="options">Options</button>
       <button type="button" data-page="keys">Controls</button>
       <button type="button" id="leave" hidden>Leave the game</button>
@@ -70,7 +71,13 @@
       </section>
       <section data-page="online" hidden><h2>Join a game</h2><p>A friend picks "Host for friends" and gets a five-letter code. Up to eight can play.</p>
         <div class="grid"><label>Game code<input name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label></div><div class="go"><button type="button" id="join">Join</button></div></section>
-      <section data-page="kitpage" hidden><p id="gunline"></p><h2>Long gun</h2><div class="rack" id="r-gun"></div><h2>Sidearm</h2><div class="rack" id="r-pistol"></div><h2>In your belt</h2><div class="rack" id="r-melee"></div></section>
+      <section data-page="kitpage" hidden>
+        <div id="bench"><div id="gunpic"><img id="gunshot" alt="" width="640" height="260"></div><div><h2 id="gunname"></h2><p id="gunline"></p><dl id="stats"></dl></div><div id="fits"></div></div>
+        <h2>Long gun</h2><div class="rack" id="r-gun"></div><h2>Sidearm</h2><div class="rack" id="r-pistol"></div><h2>In your belt</h2><div class="rack" id="r-melee"></div></section>
+      <section data-page="bodypage" hidden><div id="tailor"><div id="mirror"><img id="portrait" alt="Your character" width="300" height="460"><button type="button" id="reface">Someone else</button></div><div>
+        <h2>Your body</h2><p id="bodyline"></p>
+        <label class="slide">Height<input type="range" name="cm" min="165" max="205" step="1" value="188"></label><label class="slide">Build<input type="range" name="build" min="0" max="100" step="1" value="38"></label>
+        <h2>Vest</h2><div class="rack" id="r-vest"></div><h2>Helmet</h2><div class="rack" id="r-helm"></div><p id="armorline"></p></div></div></section>
       <section data-page="options" hidden><h2>Options</h2><div class="grid">
         <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
         <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
@@ -85,7 +92,8 @@
       <dt><kbd>F</kbd></dt><dd>Rack, pump, work the bolt, close the gun</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Long gun, pistol, blade, grenade</dd>
       <dt><kbd>X</kbd><kbd>N</kbd></dt><dd>Swap hands, drop</dd>
-      <dt><kbd>B</kbd><kbd>Wheel</kbd></dt><dd>Single or automatic, stretch a reaching arm</dd>
+      <dt><kbd>B</kbd><kbd>L</kbd></dt><dd>Single or automatic, laser and torch on or off</dd>
+      <dt><kbd>Wheel</kbd></dt><dd>Stretch a reaching arm</dd>
       </dl><h2>Sandbox</h2><dl>
       <dt><kbd>Q</kbd></dt><dd>Spawn menu, hold or tap</dd>
       <dt><kbd>Z</kbd></dt><dd>Undo the last thing you made</dd>

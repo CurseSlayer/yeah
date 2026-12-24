@@ -64,3 +64,5 @@ The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshot
 | `drum-1` to `drum-3` | PPSh/P_16P.wav (A) |
 | `handcannon-1` to `handcannon-2` | 1917/B_24P.wav (A) |
 | `tiny-1` to `tiny-2` | Ruger Single Six/S_11P.wav (A), Ruger Single Six/S_14P.wav (A) |
+| `supr-1` to `supr-2` | `carbine-1` and `carbine-2` above, muffled and cut short |
+| `thump-1` to `thump-2` | `shotgun-1` and `shotgun-2` above, slowed down and muffled |

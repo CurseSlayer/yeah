@@ -82,7 +82,8 @@ export class Health {
     for (const w of c.wounds) if (!w.done) { const z = limbOf(w.part); w.flow = z && this.tq[z] ? 0 : w.rate * (.35 + .65 * this.press); out += w.flow; sore += .035 + Math.min(.1, w.rate * .05); if (!w.art) w.rate *= 1 - dt * (w.rate < .3 ? .03 : .008); }
     for (const z of ['armR', 'armL', 'legR', 'legL']) if (c.hp[z] <= 0) sore += .2; else if (this.splint[z]) sore += .06;
     this.inner *= 1 - dt * .006; const inside = this.inner * (.3 + .7 * this.press) * .42; this.out = out; this.rate = out + inside;
-    this.blood = clamp(this.blood - this.rate * dt, 4, 100); if (this.rate < .06) this.blood = Math.min(100, this.blood + dt * .12);
+    this.blood = clamp(this.blood - this.rate * dt / clamp(c.bulk, .75, 1.35), 4, 100); // big people have more to lose
+    if (this.rate < .06) this.blood = Math.min(100, this.blood + dt * .12);
     if (this.drip > 0) { const q = Math.min(this.drip, dt * 2.6); this.drip -= q; this.blood = Math.min(100, this.blood + q); }
     // Punctured lungs fill the chest with air until something lets it out
     for (const s of ['R', 'L']) if (this['hole' + s] > 0) this['air' + s] = Math.min(1, this['air' + s] + dt * .026 * this['hole' + s]);

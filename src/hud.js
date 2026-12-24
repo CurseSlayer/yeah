@@ -1,6 +1,7 @@
 // Screen furniture: what each hand holds, body damage, prompts, and the paperwork.
 import { ZONE_HP } from './character.js';
 import { MED as AIDS } from './health.js';
+import { VESTS, HELMS } from './armor.js';
 const $ = id => document.getElementById(id);
 
 export class HUD {
@@ -22,13 +23,18 @@ export class HUD {
     else if (p.gun && p.gun.def.slot < 3 && p.gun.hand !== s && p.freeSupport(p.gun)) { name = p.gun.def.two ? 'on the foregrip' : 'free'; sub = `${btn} aim`; }
     const key = name + sub; if (this.c['h' + s] !== key) { this.c['h' + s] = key; const e = this.el['hand' + s]; e.children[0].textContent = name; e.children[1].textContent = sub; }
   }
+  // Armour as a row of blocks, one for every hit it can still take
+  armor(p, hit) {
+    const row = (list, w) => { const d = document.createElement('div'), t = document.createElement('span'), a = list[w.lv]; t.textContent = a.name; d.append(t); for (let i = 0; i < a.hits; i++) { const b = document.createElement('i'); if (i < Math.ceil(w.hp)) b.className = 'ok'; d.append(b); } d.setAttribute('aria-label', `${a.name}, ${Math.ceil(w.hp)} of ${a.hits} hits left`); return d; };
+    $('armor').replaceChildren(...[[HELMS, p.helm], [VESTS, p.vest]].filter(x => x[1].lv).map(x => row(...x))); if (hit) { $('armor').classList.remove('jolt'); void $('armor').offsetWidth; $('armor').classList.add('jolt'); }
+  }
   frame(dt) {
     const g = this.game, p = g.player, e = this.el; if (!p) return;
     this.hand('L'); this.hand('R');
     for (const z in this.zones) { const r = Math.max(0, p.hp[z] / ZONE_HP[z]), k = p.hp[z] <= 0 ? 'out' : r < .45 ? 'bad' : r < .95 ? 'hit' : ''; if (this.c[z] !== k) { this.c[z] = k; this.zones[z].setAttribute('class', k); } }
-    e.blood.style.height = p.blood + '%'; const bleeding = p.bleeding > .05 && p.alive;
+    e.blood.style.height = p.blood + '%'; { const a = `${p.vest.lv},${Math.ceil(p.vest.hp)},${p.helm.lv},${Math.ceil(p.helm.hp)}`; if (this.c.arm !== a) { const old = this.c.arm; this.c.arm = a; this.armor(p, old !== undefined); } } const bleeding = p.bleeding > .05 && p.alive;
     let pr = ''; const hint = p.hint(); const it = p.alive && p.state === 'up' ? p.lookItem() : null;
-    if (!p.alive) pr = ''; else if (p.state === 'down') pr = !p.conscious ? p.body.arrest ? 'Your heart has stopped. Only somebody else can help' : 'Unconscious' : g.talkTarget || (p.limpOn ? 'G  get up' : p.body.para ? 'Your legs will not move' : 'Getting up'); else if (g.talkTarget) pr = g.talkTarget; else if (hint && !p.acts.length && !p.auto) pr = `${hint[0]}  ${hint[1]}${hint[0] === 'F' ? '' : ', or hold R to do it all'}`; else if (it) { const s = !p.hands.R.item ? 'LMB' : !p.hands.L.item ? 'RMB' : null; pr = s ? `Hold ${s}  pick up ${it.name}` : `Hands full (${it.name})`; } else if (bleeding && !p.bandaging) pr = 'H  treat yourself, you are bleeding'; else if (!p.aid && p.body.best(p.med)) pr = 'H  treat yourself, Tab  look closer';
+    if (!p.alive) pr = ''; else if (p.state === 'down') pr = !p.conscious ? p.body.arrest ? 'Your heart has stopped. Only somebody else can help' : 'Unconscious' : g.talkTarget || (p.limpOn ? 'G  get up' : p.body.para ? 'Your legs will not move' : 'Getting up'); else if (g.talkTarget) pr = g.talkTarget; else if (hint && !p.acts.length && !p.auto) pr = `${hint[0]}  ${hint[1]}${hint[0] === 'F' ? '' : ', or hold R to do it all'}`; else if (it) { const s = !p.hands.R.item ? 'LMB' : !p.hands.L.item ? 'RMB' : null; pr = s ? `Hold ${s}  ${it.kind === 'armor' ? 'put on the' : 'pick up'} ${it.name}${it.kind === 'armor' ? `, ${Math.ceil(it.hp)} hits left` : ''}` : `Hands full (${it.name})`; } else if (bleeding && !p.bandaging) pr = 'H  treat yourself, you are bleeding'; else if (!p.aid && p.body.best(p.med)) pr = 'H  treat yourself, Tab  look closer';
     this.at = (this.at || 0) - dt; if (this.at <= 0) { this.at = .3; this.set('ails', p.alive ? p.body.report().slice(0, 5).map(r => r[0]).join('\n') : ''); } this.set('prompt', pr); e.prompt.classList.toggle('on', !!pr);
     if (this.tt > 0 && (this.tt -= dt) <= 0) e.toast.classList.remove('on'); if (this.bt > 0 && (this.bt -= dt) <= 0) e.big.classList.remove('on');
     this.flash = Math.max(0, this.flash - dt * 1.5); e.hurt.style.opacity = Math.min(1, this.flash + (p.blood < 70 ? (70 - p.blood) / 70 : 0) + p.pain * .25).toFixed(2);

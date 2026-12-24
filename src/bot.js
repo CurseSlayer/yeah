@@ -41,8 +41,8 @@ export class Bot {
     const t = this.target, gun = c.gun; let look = null; if (c.team === 3 && !gun && !c.slots[2]) return this.timid(dt, t);
     if (t) {
       this.seen += dt; this.errT -= dt; const d = c.eye.distanceTo(t.pos());
-      if (this.errT <= 0) { this.errT = rand(.3, .65); const k = clamp((.48 - this.seen * .16) / this.skill, .07, .5) * (.35 + d * .055) * (1 + c.stagger * 2 + (t.vel.length() > 3 ? .5 : 0)); this.err.set(rand(-k, k), rand(-k, k) * .8, rand(-k, k)); }
-      look = V().copy(t.parts[t.state === 'down' ? 'chest' : 'chest'].p).addScaledVector(t.vel, d / 700).add(this.err);
+      if (this.errT <= 0) { this.errT = rand(.3, .65); this.spot = Math.random() < .55 ? null : pick(['pelvis', 'pelvis', 'head']); const k = clamp((.48 - this.seen * .16) / this.skill, .07, .5) * (.35 + d * .055) * (1 + c.stagger * 2 + (t.vel.length() > 3 ? .5 : 0)); this.err.set(rand(-k, k), rand(-k, k) * .8, rand(-k, k)); }
+      look = V().copy(t.parts[t.vest.lv > 1 && t.vest.hp > 0 && this.spot || 'chest'].p).addScaledVector(t.vel, d / 700).add(this.err);
       if (gun) look.y += .1; // barrel rides below the eye
     } else if (this.last && this.lost < 7) look = V(this.last.x, this.last.y + .3, this.last.z);
     this.aimAt(look, dt, t ? 6.6 : 4);

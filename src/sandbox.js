@@ -4,14 +4,17 @@ import { Item, GUNS, LONG, SIDE, HAND, BALLS } from './items.js';
 import { JUNK } from './props.js';
 import { MED, MED_KEYS } from './health.js';
 import { icon } from './icons.js';
+import { ARMOR } from './armor.js';
+import { ATT, SLOTS, SLOT_NAME } from './attach.js';
 
 const $ = id => document.getElementById(id);
-export const NPCS = { dummy: 'Dummy', enemy: 'Enemy', friend: 'Friend', civilian: 'Civilian', corpse: 'Body' };
+export const NPCS = { dummy: 'Dummy', enemy: 'Enemy', friend: 'Friend', civilian: 'Civilian', heavy: 'Armoured enemy', big: 'Big dummy', small: 'Small dummy', corpse: 'Body' };
 const guns = l => l.map(k => ['gun', k, GUNS[k].short, GUNS[k].blurb]);
+const parts = SLOTS.flatMap(s => ATT[s].map((a, i) => ['att', `${s}:${i}`, a.name, `${SLOT_NAME[s]}. ${a.does}`]).slice(1));
 export const SHELVES = {
   Props: Object.entries(JUNK).map(([k, n]) => ['junk', k, n, 'Drag it, throw it, stand on it']),
-  Rifles: guns(LONG), Pistols: guns(SIDE), 'Tools and blades': [...guns(['beam']), ...guns(HAND)],
-  People: Object.entries(NPCS).map(([k, n]) => ['npc', k, n, { dummy: 'Stands there and takes it', enemy: 'Armed, and after you', friend: 'Armed, and on your side', civilian: 'Unarmed bystander', corpse: 'Already dead' }[k]]),
+  Rifles: guns(LONG), Pistols: guns(SIDE), Attachments: parts, Armour: Object.entries(ARMOR).map(([k, a]) => ['armor', k, a.name, `${a.does}. Takes ${a.hits} hits, weighs ${a.kg} kg. Pick it up to wear it`]), 'Tools and blades': [...guns(['beam']), ...guns(HAND)],
+  People: Object.entries(NPCS).map(([k, n]) => ['npc', k, n, { dummy: 'Stands there and takes it', enemy: 'Armed, and after you', friend: 'Armed, and on your side', civilian: 'Unarmed bystander', heavy: 'Two metres of plate and a big gun', big: 'Tall and heavy: hard to knock over', small: 'Short and light: flies further', corpse: 'Already dead' }[k]]),
   Medical: MED_KEYS.map(k => ['med', k, MED[k].name, MED[k].does]),
   'Balls and bangs': [...Object.entries(BALLS).map(([k, b]) => ['ball', k, b.name[0].toUpperCase() + b.name.slice(1), 'Kick, throw or dunk it']), ['nade', 'frag', 'Frag grenade', 'Throw it and get away'], ['junk', 'fuel', 'Fuel barrel', 'Shoot it from far off']],
 };
@@ -34,6 +37,7 @@ export class SpawnMenu {
   }
   spawn(kind, type) {
     const g = this.game, p = g.player; if (!p) return; const at = this.spot.clone();
+    if (kind === 'att') { const [s, v] = type.split(':'), g0 = p.gun, ok = g0 && p.tune(s, +v), i = SLOTS.indexOf(s); if (ok) g.audio.at('magin', p.eye, .7); $('tip').textContent = !g0 ? 'Hold a gun first' : ok ? `${ATT[s][+v].name} ${g0.att[i] === +v ? 'on' : 'off'} your ${g0.def.short}` : `That does not fit the ${g0.def.short}`; return; }
     if (kind === 'npc') { if (g.net && !g.net.host) g.net.ev('npc', type, +at.x.toFixed(2), +at.z.toFixed(2)); else { const c = g.npc(type, at.x, at.z); if (c) this.made.push(c); } }
     else {
       const mine = [...g.items].filter(i => i.spawned); if (mine.length > 70) mine[0].dispose(); at.addScaledVector(this.n, .25); const y = LIFT[type] || .2; at.y = Math.max(at.y, y + .06) + (this.n.y > .5 ? Math.max(0, y - .2) : 0); // stack on whatever is already there, rather than inside it
@@ -41,7 +45,7 @@ export class SpawnMenu {
       const it = new Item(g, kind, type, at.add({ x: rand(-.06, .06), y: 0, z: rand(-.06, .06) }), kind === 'junk' ? Q().setFromAxisAngle(V(0, 1, 0), p.yaw) : kind === 'gun' ? Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2) : undefined); it.spawned = true; this.made.push(it);
       if (kind === 'gun') { const d = GUNS[type]; if (d.mag) (p.spare[type] ||= []).push(...Array(d.mags).fill(d.cap)); else if (d.round) p.loose[type] = (p.loose[type] || 0) + d.loose; }
     }
-    g.audio.at('ui', p.eye, .8); $('tip').textContent = `${kind === 'npc' ? NPCS[type] : kind === 'junk' ? JUNK[type] : GUNS[type]?.short || MED[type]?.name || type} added. Z takes it back`;
+    g.audio.at('ui', p.eye, .8); $('tip').textContent = `${kind === 'npc' ? NPCS[type] : kind === 'junk' ? JUNK[type] : GUNS[type]?.short || MED[type]?.name || ARMOR[type]?.name || type} added. Z takes it back`;
   }
   undo() { const g = this.game; let o; while ((o = this.made.pop())) { if (o instanceof Item ? !o.dead : g.chars.includes(o)) break; } if (!o) return g.hud.toast('Nothing to take back'); if (o instanceof Item) { if (g.net && !g.net.claim(o)) return; o.dispose(); } else g.remove(o); g.audio.at('ui', g.player?.eye || g.cam.position, .7); g.hud.toast('Taken back'); }
   clean() { const g = this.game; for (const o of this.made) if (o instanceof Item) { if (!o.dead && (!g.net || g.net.claim(o))) o.dispose(); } else if (g.chars.includes(o)) g.remove(o); this.made.length = 0; for (const i of [...g.items]) if ((i.kind === 'mag' || i.kind === 'shell') && !i.holder && (!g.net || i.own === g.net.n)) i.dispose(); g.fx.clear(); $('tip').textContent = 'All cleaned up'; }

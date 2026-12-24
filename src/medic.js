@@ -1,6 +1,7 @@
 // The body screen: heartbeat, vital signs, everything that is wrong, and the pouch to put it right with.
 import { MED, MED_KEYS } from './health.js';
 import { icon } from './icons.js';
+import { VESTS, HELMS } from './armor.js';
 
 const $ = id => document.getElementById(id), VITALS = ['blood', 'pulse', 'o2', 'press', 'pain', 'consc'], UNIT = { pulse: '', blood: '%', o2: '%', pain: '%', consc: '%' };
 const BAD = { pulse: v => v < 45 || v > 150 ? 2 : v > 115 ? 1 : 0, blood: v => v < 55 ? 2 : v < 80 ? 1 : 0, o2: v => v < 70 ? 2 : v < 90 ? 1 : 0, pain: v => v > 75 ? 2 : v > 35 ? 1 : 0, consc: v => v < 40 ? 2 : v < 75 ? 1 : 0 };
@@ -19,8 +20,8 @@ export class Medic {
     const seen = w.remote ? w.vit : { pack: w.body.pack(), report: w.body.report() }; if (w.remote && (this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .5; g.askVitals(w); }
     const v = Object.fromEntries(VITALS.map((k, i) => [k, seen?.pack[i] ?? 0])); this.beat(dt, seen ? v.pulse : 0, v.press); if ((this.t -= dt) > 0) return; this.t = .2;
     $('mname').textContent = w === p ? 'You' : w.name; for (const k in UNIT) { const e = $('v-' + k); e.textContent = seen ? v[k] + UNIT[k] : '...'; e.className = 'k' + BAD[k](v[k]); }
-    const rep = seen?.report || [], key = JSON.stringify([rep, p.med, p.aid?.key, w.idx]); if (key === this.key) return; this.key = key;
-    $('wrong').replaceChildren(...(rep.length ? rep : [[seen ? 'Nothing wrong' : 'Checking', 0]]).slice(0, 9).map(([t, k]) => { const l = document.createElement('li'); l.textContent = t; l.className = 'k' + (k | 0); return l; }));
+    const rep = seen?.report || [], worn = [[VESTS, w.vest], [HELMS, w.helm]].filter(([, a]) => a.lv).map(([l, a]) => { const n = Math.ceil(a.hp); return [`${l[a.lv].name}: ${n ? `stops ${n} more` : 'used up'}`, n ? 3 : 1]; }), key = JSON.stringify([rep, worn, p.med, p.aid?.key, w.idx]); if (key === this.key) return; this.key = key;
+    $('wrong').replaceChildren(...(rep.length ? rep : [[seen ? 'Nothing wrong' : 'Checking', 0]]).slice(0, 9).concat(worn).map(([t, k]) => { const l = document.createElement('li'); l.textContent = t; l.className = 'k' + (k | 0); return l; }));
     for (const b of $('kit').children) { const k = b.dataset.med, n = p.med[k]; b.lastChild.textContent = k === 'cpr' ? '' : n; b.disabled = k === 'cpr' ? w === p : !n; b.toggleAttribute('aria-current', p.aid?.key === k); }
   }
   beat(dt, bpm, press) { // one lead of an ECG, drawn right to left

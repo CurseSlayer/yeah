@@ -3,12 +3,15 @@
 // events that are repeated until every player has confirmed them, so a lost packet never loses a bullet.
 import { V, Q, clamp, RAPIER } from './physics.js';
 import { Item, GUNS, GUN_KEYS, BALLS } from './items.js';
+import { code, decode } from './attach.js';
+import { ARMOR_KEYS } from './armor.js';
 import { spray } from './character.js';
 import { MED, MED_KEYS } from './health.js';
 import { JUNK_KEYS } from './props.js';
 
-const NPCS = ['dummy', 'enemy', 'friend', 'civilian', 'corpse'];
-const KINDS = ['gun', 'mag', 'shell', 'ball', 'nade', 'prop', 'med', 'junk'], BALL_KEYS = Object.keys(BALLS), PROP0 = 0xf000;
+const figure = h => ({ seed: h[2] >>> 0, cm: clamp(h[3] | 0, 160, 208), build: clamp(h[4] | 0, 0, 100) });
+const NPCS = ['dummy', 'enemy', 'friend', 'civilian', 'corpse', 'heavy', 'big', 'small'];
+const KINDS = ['gun', 'mag', 'shell', 'ball', 'nade', 'prop', 'med', 'junk', 'armor'], BALL_KEYS = Object.keys(BALLS), PROP0 = 0xf000;
 const SOUNDS = ['magin', 'magout', 'boltback', 'boltfwd', 'shellin', 'dry', 'pickup', 'punch', 'doorkick', 'fall', 'bone', 'gore', 'tape', 'voice', 'pin', 'whoosh'];
 const DELAY = 110, MAX = 3800, r3 = v => Math.round(v * 1000) / 1000, _q = Q(), _v = V(), _ax = V();
 const clip = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, n);
@@ -30,9 +33,9 @@ class Unpack {
 }
 
 export class Net {
-  constructor(game, link, { host, code, name, side }) {
-    Object.assign(this, { game, link, host, code, name, side, n: host ? 0 : -1, rid: host ? 1 : -1, hostId: host ? link.id : null, players: new Map(), things: new Map(), dead: new Set(), out: [], evN: 0, ctr: 0, pulls: new Map(), next: 0, turn: 0, stepN: 0, simT: performance.now(), born: performance.now(), full: [] });
-    if (host) this.players.set(link.id, { id: link.id, n: 0, name, side, me: true });
+  constructor(game, link, { host, code, name, side, fig }) {
+    Object.assign(this, { game, link, host, code, name, side, fig, n: host ? 0 : -1, rid: host ? 1 : -1, hostId: host ? link.id : null, players: new Map(), things: new Map(), dead: new Set(), out: [], evN: 0, ctr: 0, pulls: new Map(), next: 0, turn: 0, stepN: 0, simT: performance.now(), born: performance.now(), full: [] });
+    if (host) this.players.set(link.id, { id: link.id, n: 0, name, side, fig, me: true });
     link.onPacket = (f, p) => { try { this.receive(f, p); } catch (e) { console.warn('bad packet', e); } };
     link.onLeave = id => this.leave(id); link.onFail = m => game.netLost(m);
     game.audio.tap = (s, p, g, o) => { const i = SOUNDS.indexOf(s); if (i >= 0 && !this.echo) this.ev('s', i, r3(p.x), r3(p.y), r3(p.z), r3(g), o?.kind || 0, r3(o?.pitch || 1)); };
@@ -58,11 +61,11 @@ export class Net {
   apply(peer, r) {
     let it = this.things.get(r.id); if (this.dead.has(r.id)) return; const c = r.held || r.stowed ? this.char(r.holder) : null; if ((r.held || r.stowed) && (!c || c.own !== peer.n)) return;
     if (!it) {
-      if (r.kind === 'prop') return; const type = r.kind === 'ball' ? BALL_KEYS[r.type] : r.kind === 'nade' ? 'frag' : r.kind === 'med' ? MED_KEYS[r.type] : r.kind === 'junk' ? JUNK_KEYS[r.type] : GUN_KEYS[r.type]; if (!type) return;
-      this.making = { id: r.id, own: peer.n, claimN: r.claim }; try { it = new Item(this.game, r.kind, type, r.p, r.q); } finally { this.making = null; }
+      if (r.kind === 'prop') return; const type = r.kind === 'ball' ? BALL_KEYS[r.type] : r.kind === 'nade' ? 'frag' : r.kind === 'med' ? MED_KEYS[r.type] : r.kind === 'junk' ? JUNK_KEYS[r.type] : r.kind === 'armor' ? ARMOR_KEYS[r.type] : GUN_KEYS[r.type]; if (!type) return;
+      this.making = { id: r.id, own: peer.n, claimN: r.claim }; try { it = new Item(this.game, r.kind, type, r.p, r.q, r.kind === 'gun' || r.kind === 'mag' ? decode(r.att) : undefined); } finally { this.making = null; }
     } else if (it.own !== peer.n) { const d = r.claim - it.claimN & 255; if (!(d > 0 && d < 128 || d === 0 && peer.n < it.own)) return; it.own = peer.n; it.track = null; if (it.holder && !it.holder.remote) this.free(it); }
     it.claimN = r.claim; it.seen = this.simT;
-    if (r.kind === 'gun') { it.mag = r.mag; it.hasMag = r.hasMag; it.chambered = r.chambered; it.open = r.open; } else if (r.kind === 'mag') it.rounds = r.mag;
+    if (r.kind === 'gun') { if (it.code !== (r.att & 0x1fff)) it.refit(decode(r.att)); it.lit = !r.dark; it.mag = r.mag; it.hasMag = r.hasMag; it.chambered = r.chambered; it.open = r.open; } else if (r.kind === 'mag') it.rounds = r.mag; else if (r.kind === 'armor') it.hp = r.mag / 10;
     if (r.stowed) { if (!it.stowed || it.wearer !== c) { this.free(it); c.mount(it); } return; }
     if (it.stowed) this.free(it);
     if (r.held) { const s = r.left ? 'L' : 'R'; if (it.holder !== c || it.hand !== s) { this.free(it); if (c.hands[s].item) this.free(c.hands[s].item); it.hold(c, s); c.hands[s].item = it; it.track = null; it.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); } } else if (it.holder) { this.free(it); it.track = null; }
@@ -90,7 +93,7 @@ export class Net {
   ev(...a) { if (this.muted || this.n < 0) return; this.out.push({ id: ++this.evN, s: JSON.stringify([this.evN, ...a]), t: performance.now(), ok: new Set() }); if (this.out.length > 400) this.out.splice(0, 100); }
   shot(c, g, p, d, seed) { this.ev('shot', c.idx, GUN_KEYS.indexOf(g.type), r3(p.x), r3(p.y), r3(p.z), r3(d.x), r3(d.y), r3(d.z), seed); }
   local(c, part, at) { const b = c.parts[part].body; return V().copy(at).sub(b.translation()).applyQuaternion(Q().copy(b.rotation()).invert()); }
-  hit(c, part, at, d, dmg, by, kind) { if (this.echo) return; const l = this.local(c, part, at); this.ev('hit', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kind); }
+  hit(c, part, at, d, dmg, by, kind, pen) { if (this.echo) return; const l = this.local(c, part, at); this.ev('hit', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kind, r3(pen)); }
   blunt(c, part, at, d, dmg, by, kick) { if (this.echo) return; const l = this.local(c, part, at); this.ev('blunt', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kick ? 1 : 0); }
   // Tell a helper on another computer how somebody here is doing, and what would help most if they asked
   vitals(c, by, kit) { this.ev('vit', c.idx, by.idx, c.body.pack(), c.body.report().slice(0, 9), kit ? c.body.best(kit) || '' : 0); }
@@ -101,13 +104,14 @@ export class Net {
     const G = this.game, num = i => (Number.isFinite(a[i]) ? a[i] : 0), P = i => V(num(i), num(i + 1), num(i + 2)), mine = c => c && c.own === this.n;
     const struck = () => { const c = this.char(a[0]), p = c?.list[a[1]]; if (!p) return null; return { c, part: p.name, at: P(2).clampLength(0, .5).applyQuaternion(_q.copy(p.body.rotation())).add(p.body.translation()), d: P(5).normalize(), dmg: clamp(num(8), 0, 200), by: this.char(a[9]) }; };
     switch (k) {
-      case 'shot': { const c = this.char(a[0]), d = GUNS[GUN_KEYS[a[1]]]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.quiet || 1)); return; }
-      case 'hit': { const h = struck(); if (!h) return; if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] > 0, chop: a[10] === 2 }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by); return; }
-      case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(20, h.dmg), h.by, !!a[10]); return; }
+      case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
+      case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen); return; }
+      case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
+      case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
       case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
       case 'boom': G.boomAt(P(0), this.char(a[3])); return;
       case 'die': { const c = this.char(a[0]); if (!c || c.own !== peer.n || c.mourned) return; c.alive = false; c.deadT ??= c.t; c.cause = clip(a[2], 8); G.onDeath(c, this.char(a[1]), true); return; }
-      case 's': if (SOUNDS[a[0]]) G.audio.at(SOUNDS[a[0]], P(1), clamp(num(4), 0, 1.5), a[5] ? { kind: clip(a[5], 8), pitch: clamp(num(6), .5, 2) } : 0); return;
+      case 's': if (a[5]) for (const c of G.chars) if (c.face && c.remote && c.eye.distanceTo(P(1)) < .5) c.face.talk = 1; if (SOUNDS[a[0]]) G.audio.at(SOUNDS[a[0]], P(1), clamp(num(4), 0, 1.5), a[5] ? { kind: clip(a[5], 8), pitch: clamp(num(6), .5, 2) } : 0); return;
       case 'del': { const it = this.things.get(a[0]); this.dead.add(a[0]); if (it instanceof Item && it.own === peer.n) { this.free(it); it.dispose(); } return; }
       case 'glass': G.map.glasses[a[0]]?.smash(P(1), P(4)); return;
       case 'goal': G.point(clip(a[0], 10), true); return;
@@ -126,7 +130,7 @@ export class Net {
   receive(from, p) {
     if (!p || typeof p !== 'object' || from === this.link.id) return; const now = performance.now(); let peer = this.players.get(from);
     if (this.host) {
-      if (!peer) { if (!p.h) return; if (this.players.size >= 8) { if (!this.full.includes(from)) this.full.push(from); return; } let n = 1; while (this.byN(n)) n++; peer = { id: from, n, name: cleanName(p.h[0]), side: p.h[1] === 1 ? 1 : 0, last: now }; this.players.set(from, peer); this.game.netJoined(peer); }
+      if (!peer) { if (!p.h) return; if (this.players.size >= 8) { if (!this.full.includes(from)) this.full.push(from); return; } let n = 1; while (this.byN(n)) n++; peer = { id: from, n, name: cleanName(p.h[0]), side: p.h[1] === 1 ? 1 : 0, last: now }; peer.fig = figure(p.h); this.players.set(from, peer); this.game.netJoined(peer); } else if (p.h) peer.fig = figure(p.h);
     } else if (p.w && (!this.hostId || this.hostId === from)) { this.hostId = from; this.heard = now; if (p.w.no?.includes(this.link.id)) return this.game.netLost('That game is full.'); this.world(p.w); peer = this.players.get(from); }
     if (!peer) return; peer.last = now; const off = now - p.t; if (Number.isFinite(off)) peer.off = peer.off === undefined || off < peer.off ? off : peer.off + Math.min(.6, (off - peer.off) * .02);
     if (p.a) for (const e of this.out) if (p.a[this.n] >= e.id) e.ok.add(peer.n);
@@ -142,7 +146,7 @@ export class Net {
     G.score = [w.s[0] | 0, w.s[1] | 0]; G.roundN = w.k | 0; G.netClock = w.c;
     if (w.r !== this.rid) { this.rid = w.r; G.newRound(['raid', 'hostage', 'yard', 'homicide'].includes(w.m) ? w.m : 'yard'); }
     for (const c of [...G.chars]) if (!w.h.some(r => r[0] === c.cid)) G.remove(c);
-    for (const [cid, idx, team, own, name, x, z, yaw, part] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: idx & 7, name: clip(name, 12) || 'Nobody', player: own === this.n, gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, part: ['', 'killer', 'gunman'][part] ?? '' }); }
+    for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: idx & 7, name: clip(name, 12) || 'Nobody', player: own === this.n, gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
     if (!w.h.some(r => r[3] === this.n) && G.player) G.player = null;
     this.echo = true; for (const i of w.g || []) { const g = G.map.glasses[i]; if (g && !g.broken) g.smash(); } this.echo = false;
     if (w.o && !G.over) G.finishLook(w.o[0], clip(w.o[1], 60)); G.scoreText();
@@ -150,35 +154,35 @@ export class Net {
   readState(peer, s, t) {
     const u = new Unpack(s), n = u.u8();
     for (let i = 0; i < n; i++) {
-      const idx = u.u8(), tag = u.u8(), f = u.u8(), S = { t, f, blood: u.u8(), bleed: u.u8() / 40, yaw: u.i16() / 5000, pitch: u.i16() / 5000, mask: u.u16(), p: u.pos(), v: u.vel(), q: [], loose: [], curl: null }; for (let k = 0; k < 15; k++) S.q.push(u.quat()); const c8 = u.u8(); S.curl = [(c8 >> 4) / 15, (c8 & 15) / 15]; for (let k = 0; k < 15; k++) if (!(S.mask >> k & 1)) S.loose[k] = u.pos();
+      const idx = u.u8(), tag = u.u8(), f = u.u8(), S = { t, f, blood: u.u8(), bleed: u.u8() / 40, yaw: u.i16() / 5000, pitch: u.i16() / 5000, mask: u.u16(), p: u.pos(), v: u.vel(), q: [], loose: [], curl: null }; for (let k = 0; k < 15; k++) S.q.push(u.quat()); const c8 = u.u8(), gv = u.u8(), gh = u.u8(), e0 = u.u8(), e1 = u.u8(); S.vest = { lv: gv >> 6, hp: (gv & 63) / 8 }; S.helm = { lv: gh >> 6, hp: (gh & 63) / 8 }; S.ex = { pain: (e0 >> 4) / 15, fear: (e0 & 15) / 15, effort: (e1 >> 4) / 15, daze: (e1 & 15) / 15 }; S.curl = [(c8 >> 4) / 15, (c8 & 15) / 15]; for (let k = 0; k < 15; k++) if (!(S.mask >> k & 1)) S.loose[k] = u.pos();
       const c = this.char(idx); if (!c || c.own !== peer.n || !c.remote || (c.cid & 255) !== tag) continue; const T = c.track ||= []; T.push(S); if (T.length > 10) T.shift();
     }
-    while (u.o + 20 <= u.n) { const id = u.u16(), claim = u.u8(), kt = u.u8(), f = u.u8(), holder = u.u8(), mag = u.u8(); this.apply(peer, { t, id, claim, kind: KINDS[kt >> 5], type: kt & 31, held: !!(f & 1), left: !!(f & 2), stowed: !!(f & 4), hasMag: !!(f & 8), chambered: !!(f & 16), open: !!(f & 32), holder, mag, p: u.pos(), q: u.quat(), v: u.vel() }); }
+    while (u.o + 23 <= u.n) { const id = u.u16(), claim = u.u8(), kind = KINDS[u.u8()], type = u.u8(), f = u.u8(), holder = u.u8(), mag = u.u8(), att = u.u16(); this.apply(peer, { t, id, claim, kind, type, att, dark: !!(f & 64), held: !!(f & 1), left: !!(f & 2), stowed: !!(f & 4), hasMag: !!(f & 8), chambered: !!(f & 16), open: !!(f & 32), holder, mag, p: u.pos(), q: u.quat(), v: u.vel() }); }
   }
   packChar(k, c) {
     const yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)); let mask = 0; c.list.forEach((p, i) => { if (p.attached) mask |= 1 << i; });
     k.u8(c.idx); k.u8(c.cid & 255); k.u8((c.alive ? 1 : 0) | (c.state === 'up' ? 2 : 0) | (c.surrender ? 4 : 0) | (c.cuffed ? 8 : 0) | (c.follow ? 16 : 0) | (c.crouchV > .5 ? 32 : 0) | (c.adsV > .5 ? 64 : 0) | (c.conscious ? 128 : 0)); k.u8(c.blood); k.u8((c.bleeding || 0) * 40); k.i16(yaw * 5000); k.i16(c.pitch * 5000); k.u16(mask); k.pos(c.parts.pelvis.body.translation()); k.vel(c.parts.pelvis.body.linvel());
-    for (const p of c.list) k.quat(p.body.rotation()); k.u8(Math.round(clamp(c.hands.R.curl, 0, 1) * 15) << 4 | Math.round(clamp(c.hands.L.curl, 0, 1) * 15)); c.list.forEach(p => { if (!p.attached) k.pos(p.body.translation()); });
+    for (const p of c.list) k.quat(p.body.rotation()); k.u8(Math.round(clamp(c.hands.R.curl, 0, 1) * 15) << 4 | Math.round(clamp(c.hands.L.curl, 0, 1) * 15)); const E = c.mood01, n4 = v => Math.round(clamp(v, 0, 1) * 15); for (const s of ['vest', 'helm']) k.u8(c[s].lv << 6 | Math.min(63, Math.ceil(c[s].hp * 8))); k.u8(n4(E.pain) << 4 | n4(E.fear)); k.u8(n4(E.effort) << 4 | n4(E.daze)); c.list.forEach(p => { if (!p.attached) k.pos(p.body.translation()); });
   }
   packThing(k, o) {
-    const item = o instanceof Item, kind = item ? o.kind : 'prop', type = !item || kind === 'nade' ? 0 : kind === 'ball' ? BALL_KEYS.indexOf(o.type) : kind === 'med' ? MED_KEYS.indexOf(o.type) : kind === 'junk' ? JUNK_KEYS.indexOf(o.type) : GUN_KEYS.indexOf(o.type), who = o.holder || o.wearer;
-    k.u16(o.nid); k.u8(o.claimN); k.u8(KINDS.indexOf(kind) << 5 | type); k.u8((o.holder ? 1 : 0) | (o.hand === 'L' ? 2 : 0) | (o.stowed ? 4 : 0) | (o.hasMag ? 8 : 0) | (o.chambered ? 16 : 0) | (o.open ? 32 : 0)); k.u8(who?.idx ?? 0); k.u8(o.kind === 'mag' ? o.rounds : o.mag || 0); k.pos(o.stowed ? who.pos() : o.body.translation()); k.quat(o.body.rotation()); k.vel(o.stowed ? _z : o.body.linvel());
+    const item = o instanceof Item, kind = item ? o.kind : 'prop', type = !item || kind === 'nade' ? 0 : kind === 'ball' ? BALL_KEYS.indexOf(o.type) : kind === 'med' ? MED_KEYS.indexOf(o.type) : kind === 'junk' ? JUNK_KEYS.indexOf(o.type) : kind === 'armor' ? ARMOR_KEYS.indexOf(o.type) : GUN_KEYS.indexOf(o.type), who = o.holder || o.wearer;
+    k.u16(o.nid); k.u8(o.claimN); k.u8(KINDS.indexOf(kind)); k.u8(type); k.u8((o.holder ? 1 : 0) | (o.hand === 'L' ? 2 : 0) | (o.stowed ? 4 : 0) | (o.hasMag ? 8 : 0) | (o.chambered ? 16 : 0) | (o.open ? 32 : 0) | (o.lit === false ? 64 : 0)); k.u8(who?.idx ?? 0); k.u8(o.kind === 'mag' ? o.rounds : o.kind === 'armor' ? o.hp * 10 : o.mag || 0); k.u16(o.att && item ? code(o.att) : 0); k.pos(o.stowed ? who.pos() : o.body.translation()); k.quat(o.body.rotation()); k.vel(o.stowed ? _z : o.body.linvel());
   }
-  snapshotWorld() { const G = this.game; return { r: this.rid, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), h: G.chars.map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || '')]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined }; }
+  snapshotWorld() { const G = this.game; return { r: this.rid, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), h: G.chars.map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined }; }
 
   update() {
     const now = performance.now(); if (now < this.next) return; this.next = Math.max(now - 20, this.next + this.link.rate);
     for (const p of [...this.players.values()]) if (!p.me && p.id !== this.link.id && this.host && now - p.last > 12000) this.leave(p.id);
     if (!this.host && now - (this.heard || this.born) > (this.heard ? 12000 : 15000)) return this.game.netLost(this.heard ? 'Lost the connection to the host.' : 'No game with that code.');
     for (const [k, o] of this.pulls) this.ev('pull', k >> 4, k & 15, r3(o[0]), r3(o[1]), r3(o[2]), r3(o[3])); this.pulls.clear();
-    const pkt = { t: Math.round(now), r: this.rid, h: this.host ? undefined : [this.name, this.side], a: {} }; for (const p of this.players.values()) if (p.ev) pkt.a[p.n] = p.ev;
+    const pkt = { t: Math.round(now), r: this.rid, h: this.host ? undefined : [this.name, this.side, this.fig.seed, this.fig.cm, this.fig.build], a: {} }; for (const p of this.players.values()) if (p.ev) pkt.a[p.n] = p.ev;
     if (this.host) pkt.w = this.snapshotWorld();
     if (this.n >= 0) {
       const others = [...this.players.values()].filter(p => p.n !== this.n).map(p => p.n); this.out = this.out.filter(e => now - e.t < 6000 && !others.every(n => e.ok.has(n)));
       const mine = this.game.chars.filter(c => c.own === this.n), k = new Pack(4000); k.u8(mine.length); for (const c of mine) this.packChar(k, c);
       let left = MAX - JSON.stringify(pkt).length - Math.ceil(k.o * 4 / 3) - 30; const e = [], cap = Math.max(700, left * .6); let used = 0; for (const o of this.out) { if (used + o.s.length + 1 > cap) break; used += o.s.length + 1; e.push(JSON.parse(o.s)); } pkt.e = e; left -= used;
       const own = [...this.things.values()].filter(o => o.own === this.n), hot = [], cold = []; for (const o of own) { const busy = o.holder || !o.stowed && !o.body.isSleeping(); o.quiet = busy ? 0 : o.quiet + 1; (o.holder ? hot : o.quiet < 6 ? hot : cold).push(o); }
-      hot.sort((a, b) => (b.holder ? 1 : 0) - (a.holder ? 1 : 0)); const room = Math.max(4, Math.min(60, Math.floor(left / 27))), held = hot.filter(o => o.holder), loose = hot.filter(o => !o.holder), send = held.slice(0, room); this.turn++;
+      hot.sort((a, b) => (b.holder ? 1 : 0) - (a.holder ? 1 : 0)); const room = Math.max(4, Math.min(60, Math.floor(left / 31))), held = hot.filter(o => o.holder), loose = hot.filter(o => !o.holder), send = held.slice(0, room); this.turn++;
       for (let i = 0; i < loose.length && send.length < room - 1; i++) send.push(loose[(i + (loose.length > room ? this.turn * 7 : 0)) % loose.length]); for (let i = 0; i < 2 && cold.length && send.length < room + 1; i++) send.push(cold[(this.turn * 2 + i) % cold.length]);
       for (const o of new Set(send)) this.packThing(k, o); pkt.s = k.text(); this.size = JSON.stringify(pkt).length;
     }
