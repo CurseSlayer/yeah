@@ -2,15 +2,17 @@
 import * as THREE from 'three';
 import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, charBit, rand } from './physics.js';
 import { Kit } from './mesh.js';
-import { GUNS, GUN_KEYS, LONG, SIDE } from './guns.js';
-export { GUNS, GUN_KEYS, LONG, SIDE };
+import { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT } from './guns.js';
+import { propShape, JUNK } from './props.js';
+import { MED } from './health.js';
+export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
 
 const WORN = '#4b4d50', BRASS = '#b58a3c', OLIVE = '#3f4630';
 
 let _mat;
 export const itemMat = () => (_mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .45 }));
 
-function ballGeo(kind, r) {
+export function ballGeo(kind, r) {
   const g = new THREE.SphereGeometry(r, 56, 40), p = g.attributes.position, col = new Float32Array(p.count * 3), v = V(), c = new THREE.Color();
   const ico = new THREE.IcosahedronGeometry(1, 0).attributes.position, dirs = [];
   for (let i = 0; i < ico.count; i++) { const d = V().fromBufferAttribute(ico, i).normalize(); if (!dirs.some(e => e.dot(d) > .99)) dirs.push(d); }
@@ -36,11 +38,11 @@ export const BALLS = {
 const _ballCache = {};
 
 export class Item {
-  // kind: 'gun' | 'mag' | 'shell' | 'ball' | 'nade'
+  // kind: 'gun' | 'mag' | 'shell' | 'ball' | 'nade' | 'med' | 'junk' (junk is too big to hold, only dragged)
   constructor(game, kind, type, pos, rot) {
     this.game = game; this.kind = kind; this.type = type; this.holder = null; this.hand = null; this.v = V(); this.w = V();
     this.group = new THREE.Group();
-    const phys = game.phys, bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setLinearDamping(.05).setAngularDamping(kind === 'ball' ? .4 : 1.2).setCcdEnabled(true);
+    const phys = game.phys, bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setLinearDamping(.05).setAngularDamping(kind === 'ball' ? .4 : kind === 'junk' ? .5 : 1.2).setCcdEnabled(true);
     if (rot) bd.setRotation(rot);
     this.body = phys.world.createRigidBody(bd);
     const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; };
@@ -66,6 +68,11 @@ export class Item {
       const d = this.def = BALLS[type]; this.name = d.name; mesh(_ballCache[type] ||= ballGeo(type, d.r)).material = ballMat();
       const c = col(RAPIER.ColliderDesc.ball(d.r), d.mass, 'rubber', .7, d.rest); c.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
       this.palm.set(0, 0, 0);
+    } else if (kind === 'junk') {
+      const s = propShape(type); this.name = JUNK[type].toLowerCase(); mesh(s.k.geo()).material = junkMat(); this.mass = s.mass;
+      for (const c of s.cs) { const o = col(c, s.mass / s.cs.length, s.surf, .65, .12), m = phys.meta.get(o.handle); delete m.item; m.kind = 'prop'; if (type === 'fuel') m.fuel = this; if (type === 'melon') m.melon = this; }
+    } else if (kind === 'med') {
+      this.name = MED[type].name.toLowerCase(); const g = new Kit(); medLook(g, type); mesh(g.geo()); col(RAPIER.ColliderDesc.cuboid(.06, .035, .045), .3, 'cloth');
     } else {
       this.name = 'frag grenade'; const g = new Kit();
       g.ball(.032, OLIVE, 0, 0, 0, [1, 1.3, 1]).ycyl(.012, .03, WORN, 0, .052, 0).box(.008, .06, .012, WORN, .02, .035, 0, 0, 0, .25).add(new THREE.TorusGeometry(.012, .002, 6, 12), WORN, -.02, .055, 0);
@@ -76,17 +83,17 @@ export class Item {
     game.items.add(this); game.net?.track(this);
   }
 
-  get big() { return this.kind === 'ball'; }
+  get big() { return this.kind === 'ball' || this.kind === 'junk'; }
 
   setGroups() {
     const held = this.holder, mem = held ? charBit(held.idx) : this.big ? PROP : SMALL;
-    const filter = held ? 0xffff & ~charBit(held.idx) & ~HULL : 0xffff & ~HULL;
+    const filter = held ? 0xffff & ~charBit(held.idx) & ~HULL : this.kind === 'junk' ? 0xffff : 0xffff & ~HULL;
     for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setCollisionGroups(grp(mem, filter));
   }
 
   hold(char, hand) { this.holder = char; this.hand = hand; this.setGroups(); this.body.wakeUp(); }
   release(vel, spin) {
-    this.lastHolder = this.holder; this.freeT = this.game.time; this.holder = null; this.hand = null; this.setGroups(); this.body.setGravityScale(1, true);
+    this.beam = null; this.lastHolder = this.holder; this.freeT = this.game.time; this.holder = null; this.hand = null; this.setGroups(); this.body.setGravityScale(1, true);
     if (vel) this.body.setLinvel(vel, true);
     if (spin) this.body.setAngvel(spin, true);
   }
@@ -98,7 +105,12 @@ export class Item {
     this.boltMesh.position.copy(d.bolt); this.boltMesh.position.z += this.boltT * d.boltTravel;
     if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
     if (this.magMesh) this.magMesh.visible = this.hasMag;
-    this.heat = Math.max(0, this.heat - dt * .3);
+    this.heat = Math.max(0, this.heat - dt * .3); if (d.tool) this.drawBeam();
+  }
+  drawBeam() { // from the emitter to whatever it holds
+    const b = this.beam, L = this.beamMesh; if (!b?.body.isValid()) { if (L) L.visible = false; return; }
+    if (!L) { const g = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2); this.beamMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#8dffd0', transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.beamMesh.frustumCulled = false; this.game.scene.add(this.beamMesh); return this.drawBeam(); }
+    const from = _bv.copy(this.def.muzzle).applyQuaternion(this.group.quaternion).add(this.group.position), s = b.body.syncEntry?.obj, to = _bt.copy(b.la); if (s) to.applyQuaternion(s.quaternion).add(s.position); const len = from.distanceTo(to); L.visible = true; L.position.copy(from).lerp(to, .5); L.lookAt(to); L.scale.set(.007 + Math.random() * .006, .007 + Math.random() * .006, len);
   }
 
   world(local, out = V()) { return out.copy(local).applyQuaternion(_rq.copy(this.body.rotation())).add(this.body.translation()); }
@@ -106,11 +118,19 @@ export class Item {
   dispose() {
     if (this.dead) return; this.dead = true; this.game.net?.gone(this);
     if (this.holder) { const h = this.holder.hands[this.hand]; if (h && h.item === this) h.item = null; }
+    if (this.beamMesh) this.game.scene.remove(this.beamMesh); for (const g of this.game.grabs || []) if (g.body === this.body) { g.gone = true; this.game.grabs.delete(g); }
     this.game.phys.removeBody(this.body); this.game.scene.remove(this.group); this.game.items.delete(this);
     this.group.traverse(o => { if (o.geometry && this.kind !== 'ball') o.geometry.dispose(); });
   }
 }
-const _rq = Q();
+const _rq = Q(), _bv = V(), _bt = V();
+let _jm; export const junkMat = () => (_jm ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, metalness: .05 }));
+export function medLook(g, t) {
+  const W = '#e9e6da', R = '#b3261e', cross = (x, y, z) => g.box(.03, .002, .01, R, x, y, z).box(.01, .002, .03, R, x, y, z);
+  if (t === 'bandage') { g.ycyl(.032, .05, W, 0, 0, 0, .032, 14).ycyl(.012, .052, '#b8b2a2', 0, 0, 0); cross(0, .026, 0); } else if (t === 'tourniquet') g.add(new THREE.TorusGeometry(.045, .012, 6, 18).rotateX(Math.PI / 2), '#20201e', 0, 0, 0).box(.09, .012, .014, W, 0, .014, .045);
+  else if (t === 'splint') g.box(.2, .012, .035, '#8b6a40', 0, 0, -.02).box(.2, .012, .035, '#8b6a40', 0, .014, .02).box(.03, .04, .09, W, .04, 0, 0); else if (t === 'blood') { g.box(.09, .03, .13, '#7a0d10', 0, 0, 0).box(.06, .032, .05, W, 0, 0, -.02).cyl(.006, .05, W, 0, 0, .085); }
+  else if (t === 'pills') { g.ycyl(.024, .06, '#d2791c', 0, 0, 0, .024, 14).ycyl(.026, .016, W, 0, .036, 0, .026, 14); } else { const c = { morphine: '#3a5fa0', adrenaline: '#d2a51c', clot: '#3d7a4a', needle: '#8d9094' }[t]; g.cyl(.011, .11, W, 0, 0, 0).cyl(.0125, .05, c, 0, 0, .012).cyl(.0015, .04, '#c5c8ca', 0, 0, -.075).cyl(.014, .006, c, 0, 0, .06); }
+}
 let _bm; const ballMat = () => (_bm ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
 
 // Bullets are simulated points: they take time to arrive, drop, ricochet and punch through thin things.
@@ -154,6 +174,8 @@ export class Ballistics {
     game.audio.at(m.surf === 'metal' ? 'ping' : m.surf === 'wood' ? 'thunk' : 'crack', b.p, .35);
     if (!b.ghost) game.net?.claimBody(m.body); if (!b.ghost && m.body && m.body.isDynamic()) m.body.applyImpulseAtPoint({ x: b.d.x * b.dmg * .06, y: b.d.y * b.dmg * .06, z: b.d.z * b.dmg * .06 }, b.p, true);
     if (!b.ghost && m.item && m.item.kind === 'nade') { game.explode(m.item); }
+    if (!b.ghost && m.fuel && !m.fuel.boom) { m.fuel.owner = b.owner; m.fuel.shotN = (m.fuel.shotN || 0) + b.dmg; if (m.fuel.shotN > 24) return game.explode(m.fuel); }
+    if (!b.ghost && m.melon && !m.melon.dead) { game.splat(m.melon, b.d); b.dmg *= .9; return; }
     const face = -b.d.dot(h.n);
     if (m.surf === 'wood' && b.dmg > 14) { b.dmg *= .6; b.s *= .75; b.p.addScaledVector(b.d, .05); return; }
     if (face < .32 && b.hop < 2 && Math.random() < .75 && m.surf !== 'wood') {

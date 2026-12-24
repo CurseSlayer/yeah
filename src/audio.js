@@ -1,14 +1,15 @@
 // Recorded sounds from sounds/ (all public domain, see sounds/CREDITS.md). What has no recording, or has not loaded yet, is synthesised.
 import { rand, clamp } from './physics.js';
 
-const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom']);
+const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom', 'battle', 'bullpup', 'light', 'autoshot', 'big', 'lever', 'drum', 'handcannon', 'tiny']);
 
 // name: [how many takes, volume]. The file for take 2 of rifle is sounds/rifle-2.mp3
 export const CLIPS = {
   rifle: [4, 0.95], lmg: [3, 1], carbine: [3, 0.95], heavy: [3, 1.15], pistol: [4, 0.8], magnum: [2, 1.05], boom: [2, 1.8], dry: [2, 0.5], magout: [2, 0.55],
   magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
   doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
-  cloth: [2, 0.3], tape: [1, 0.5], pin: [1, 0.5], ui: [1, 0.35], pain: [6, 0.7], death: [4, 0.8], smg: [5, 0.75], shotgun: [4, 1.2], supp: [2, 0.3]
+  cloth: [2, 0.3], tape: [1, 0.5], pin: [1, 0.5], ui: [1, 0.35], pain: [6, 0.7], death: [4, 0.8], smg: [5, 0.75], shotgun: [4, 1.2], supp: [2, 0.3],
+  battle: [3, 1.05], bullpup: [2, 0.9], light: [2, 0.6], autoshot: [2, 1.2], big: [2, 1.5], lever: [2, 1], drum: [3, 0.75], handcannon: [2, 1.1], tiny: [2, 0.4]
 };
 
 export class Audio {
@@ -16,7 +17,7 @@ export class Audio {
   start() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = this.ctx = new AC(), comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; this.master = c.createGain(); this.master.gain.value = this.vol; this.master.connect(comp); comp.connect(c.destination);
+    const c = this.ctx = new AC(), comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; this.master = c.createGain(); this.master.gain.value = this.vol; this.ear = c.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 20000; this.master.connect(this.ear).connect(comp); comp.connect(c.destination);
     const n = c.sampleRate * 2, b = this.noiseB = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const r = c.createConvolver(), ib = c.createBuffer(2, c.sampleRate * 1.3, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ib.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.2); } r.buffer = ib; this.rev = c.createGain(); this.rev.gain.value = .22; this.rev.connect(r); r.connect(this.master);
     const w = c.createBufferSource(), wf = c.createBiquadFilter(), wg = c.createGain(); w.buffer = b; w.loop = true; wf.type = 'lowpass'; wf.frequency.value = 260; wg.gain.value = .035; w.connect(wf).connect(wg).connect(this.master); w.start();
@@ -32,6 +33,8 @@ export class Audio {
     const l = this.clips?.[name]; if (!l?.length) return false; let i = Math.floor(Math.random() * l.length); if (l.length > 1 && l[i] === this.prev?.[name]) i = (i + 1) % l.length; (this.prev ||= {})[name] = l[i];
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * rand(.96, 1.04); g.gain.value = CLIPS[name][1]; s.connect(g).connect(o); s.start(t, l[i].lead); return true;
   }
+  // How clearly the listener still hears: 1 is normal, 0 is nearly unconscious
+  muffle(k) { if (this.ear) this.ear.frequency.setTargetAtTime(260 * Math.pow(77, clamp(k, 0, 1)), this.ctx.currentTime, .15); }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   listen(p, r) { this.pos = p; this.right = r; }
   noise(out, t, dur, freq, q, gain, type = 'bandpass', end) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseB; f.type = type; f.frequency.setValueAtTime(freq, t); if (end) f.frequency.exponentialRampToValueAtTime(end, t + dur); f.Q.value = q; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 1.5, dur + .02); }
@@ -63,7 +66,8 @@ export class Audio {
       case 'gore': N(t, .2, 620, 1.4, 1.4, 'lowpass', 140); N(t + .03, .12, 1500, 3, .7); T(t, .1, 180, 60, .7); break; case 'bone': N(t, .025, 1900, 4, 1.5); N(t + .035, .03, 1100, 4, 1.2); T(t, .07, 260, 80, .7); break; case 'drip': T(t, .05, rand(700, 1200), 380, .14); break;
       case 'cloth': case 'pickup': N(t, .13, 1500 * r, .7, .28); if (n === 'pickup') N(t + .05, .03, 2700, 5, .4); break; case 'tape': N(t, .3, 3200, 1.5, .4, 'bandpass', 5000); break; case 'whoosh': N(t, .22, 500, 1.1, .6, 'bandpass', 1500); break; case 'pin': T(t, .1, 5200, 4600, .2); N(t, .02, 4200, 5, .5); break;
       case 'whistle': for (const k of [0, .24]) { T(t + k, .2, 2350, 2300, .25, 'triangle'); N(t + k, .2, 2350, 20, .8); } break; case 'goal': [523, 659, 784, 1047].forEach((f, i) => T(t + i * .09, .3, f, f, .16, 'triangle')); break; case 'ui': N(t, .03, 2300, 3, .5); break; case 'stamp': T(t, .12, 120, 40, 1.2); N(t, .09, 900, 1, 1, 'lowpass'); break;
-      case 'voice': this.speak(o, t, opt); break;
+      case 'heart': T(t, .13, 62, 34, 1.3); T(t + .17, .11, 54, 30, .8); break; case 'hum': T(t, .16, 190 * r, 230, .12, 'triangle'); break; case 'freeze': T(t, .18, 900, 1500, .2, 'triangle'); T(t + .06, .14, 1300, 1900, .12); break; case 'hiss': N(t, .7, 3800, .8, .5, 'highpass'); break;
+      case 'voice': this.speak(o, t, opt); break; default: if (LOUD.has(n)) shot(150, 3200, .2, 1); break;
     }
   }
   // Mumbled formant voices: enough to read as a shout, a grunt or a last word

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics shooter that runs in the browser. Each mouse button works one hand, bodies are simulated and wobbly, guns are reloaded by hand, and limbs break and bleed. Raid, hostage and ball yard modes against bots or online with friends using a game code, with twelve invented guns, in a low-poly 1990s factory with green and yellow light.">
+<meta name="claude:search" content="A first-person physics sandbox and shooter that runs in the browser. Spawn props, people and invented guns from a menu, go limp and get up again, and treat wounds organ by organ with bandages, tourniquets and CPR. Each mouse button works one hand. Sandbox, homicide, raid and hostage modes, against bots or online with friends using a game code, in a low-poly 1990s factory with green and yellow light.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
   <div id="hurt"></div><div id="eyelid"></div><i id="mark"></i>
   <div id="top"><b id="score"></b><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
   <div id="feed" aria-live="polite"></div>
-  <p id="big"></p><p id="toast"></p><p id="prompt"></p>
+  <p id="big"></p><p id="feel"></p><p id="ails"></p><p id="toast"></p><p id="prompt"></p>
   <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
   <div id="hands"><div id="handL" class="hand"><b></b><span></span></div>
     <div id="body"><svg viewBox="0 0 60 120" aria-label="Body condition"><g>
@@ -27,56 +27,84 @@
     <div id="handR" class="hand"><b></b><span></span></div></div>
 </div>
 
+<section id="spawn" hidden aria-label="Spawn menu">
+  <nav id="shelves"></nav>
+  <div id="stock"><div id="goods"></div><p id="tip">Click something to put it where you were looking</p></div>
+  <div id="rules"><button type="button" id="undo">Undo last</button><button type="button" id="clean">Clean up</button>
+    <label><input type="checkbox" id="god">Nothing hurts me</label><label><input type="checkbox" id="ammo">Endless ammunition</label><label><input type="checkbox" id="slow">Slow motion</label><label><input type="checkbox" id="lowg">Low gravity</label></div>
+</section>
+
+<section id="medic" hidden aria-label="Body and medical">
+  <div id="chart"><h2 id="mname"></h2><canvas id="ecg" width="520" height="110"></canvas>
+    <dl id="vit"><div><dt>Pulse</dt><dd id="v-pulse"></dd></div><div><dt>Blood</dt><dd id="v-blood"></dd></div><div><dt>Oxygen</dt><dd id="v-o2"></dd></div><div><dt>Pain</dt><dd id="v-pain"></dd></div><div><dt>Awake</dt><dd id="v-consc"></dd></div></dl>
+    <ul id="wrong"></ul></div>
+  <div id="kit"></div>
+</section>
+
 <main id="menu" hidden>
-  <form id="form" class="sheet">
-    <h1 id="title">Routine Entry</h1>
-    <p class="lead">Works No. 4 has been shut since spring. This morning there are people in it.</p>
-    <fieldset class="modes"><legend>Order</legend>
-      <label><input type="radio" name="mode" value="raid" checked><b>Raid</b><span>4 against 4, first to three rounds</span></label>
-      <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
-      <label><input type="radio" name="mode" value="yard"><b>Ball yard</b><span>Balls, guns and dummies, no rules</span></label>
-    </fieldset>
-    <div class="grid">
-      <label>Players<select name="play"><option value="solo">Just me and bots</option><option value="host">Host a game</option><option value="join">Join a game</option></select></label>
-      <label class="net">Your name<input name="name" maxlength="12" autocomplete="off" placeholder="Player"></label>
-      <label class="net join">Game code<input name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label>
-      <label>Side<select name="side"><option value="0">Response group</option><option value="1">Crew</option></select></label>
-      <label>Long gun<select name="gun"></select></label>
-      <label>Sidearm<select name="pistol"></select></label>
-      <p id="gunline"></p>
-      <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
-      <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
-      <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
-      <label>Mouse<input type="range" name="sens" min=".2" max="3" step=".05" value="1"></label>
-      <label>Volume<input type="range" name="vol" min="0" max="1" step=".05" value=".7"></label>
-      <div class="ticks"><label class="tick"><input type="checkbox" name="dot" checked>Barrel dot</label><label class="tick"><input type="checkbox" name="bots" checked>Fill with bots</label></div>
-    </div>
-    <p id="roombox" hidden>Give this code to your friends: <b id="room"></b><span id="roster"></span></p>
-    <p id="status" role="status"></p>
-    <div class="go"><button id="start">Sign and start</button><button type="button" id="resume" hidden>Back to it</button><button type="button" id="leave" hidden>Leave the game</button></div>
-  </form>
-  <aside class="sheet keys">
-    <h2>Your hands</h2>
-    <dl>
-      <dt><kbd>LMB</kbd></dt><dd>Right hand: fire, or reach, grab, punch. Hold and release to throw</dd>
+  <form id="form">
+    <nav id="nav">
+      <h1 id="title">Routine Entry</h1>
+      <button type="button" id="resume" hidden>Resume</button>
+      <button type="button" data-page="play">New game</button>
+      <button type="button" data-page="online">Join a game</button>
+      <button type="button" data-page="kitpage">Loadout</button>
+      <button type="button" data-page="options">Options</button>
+      <button type="button" data-page="keys">Controls</button>
+      <button type="button" id="leave" hidden>Leave the game</button>
+      <label id="namebox">Your name<input name="name" maxlength="12" autocomplete="off" placeholder="Player"></label>
+    </nav>
+    <input type="hidden" name="play" value="solo">
+    <div id="pages">
+      <p id="roombox" hidden>Give this code to your friends: <b id="room"></b><span id="roster"></span></p>
+      <p id="status" role="status"></p>
+      <section data-page="play">
+        <fieldset class="modes"><legend>What to play</legend>
+          <label><input type="radio" name="mode" value="yard" checked><b>Sandbox</b><span>Hold <kbd>Q</kbd> and make anything: props, people, every weapon. No rules</span></label>
+          <label><input type="radio" name="mode" value="homicide"><b>Homicide</b><span>Eight strangers. One is a murderer, one has a gun, and nobody knows who</span></label>
+          <label><input type="radio" name="mode" value="raid"><b>Raid</b><span>Four against four, first to three rounds</span></label>
+          <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
+        </fieldset>
+        <div class="grid"><label>Side in raids<select name="side"><option value="0">Response group</option><option value="1">Crew</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
+        <div class="go"><button id="start">Start</button><button type="button" id="host">Host for friends</button></div>
+      </section>
+      <section data-page="online" hidden><h2>Join a game</h2><p>A friend picks "Host for friends" and gets a five-letter code. Up to eight can play.</p>
+        <div class="grid"><label>Game code<input name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label></div><div class="go"><button type="button" id="join">Join</button></div></section>
+      <section data-page="kitpage" hidden><p id="gunline"></p><h2>Long gun</h2><div class="rack" id="r-gun"></div><h2>Sidearm</h2><div class="rack" id="r-pistol"></div><h2>In your belt</h2><div class="rack" id="r-melee"></div></section>
+      <section data-page="options" hidden><h2>Options</h2><div class="grid">
+        <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
+        <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
+        <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
+        <label>Mouse<input type="range" name="sens" min=".2" max="3" step=".05" value="1"></label>
+        <label>Volume<input type="range" name="vol" min="0" max="1" step=".05" value=".7"></label>
+        <label class="tick"><input type="checkbox" name="dot" checked>Barrel dot</label></div></section>
+      <section data-page="keys" class="keys" hidden><div><h2>Hands</h2><dl>
+      <dt><kbd>LMB</kbd></dt><dd>Right hand: fire, swing, or reach, grab, punch. Hold and let go to throw</dd>
       <dt><kbd>RMB</kbd></dt><dd>Left hand: the same. Aims if it is on your gun</dd>
-      <dt><kbd>R</kbd></dt><dd>Magazine out, or in. <b>Hold</b> to do the whole reload</dd>
-      <dt><kbd>Z</kbd> <kbd>F</kbd></dt><dd>Take a magazine, then rack, pump, or close the gun</dd>
-      <dt><kbd>X</kbd> <kbd>G</kbd></dt><dd>Swap hands, drop</dd>
-      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Long gun, pistol, grenade</dd>
-      <dt><kbd>B</kbd> <kbd>H</kbd></dt><dd>Single or automatic fire, bandage</dd>
-    </dl>
-    <h2>Your body</h2>
-    <dl>
-      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move, with <kbd>Shift</kbd> to run</dd>
-      <dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Lean</dd>
-      <dt><kbd>C</kbd> <kbd>Space</kbd></dt><dd>Crouch, jump</dd>
-      <dt><kbd>V</kbd> <kbd>J</kbd></dt><dd>Kick (doors, balls, people), throw yourself down</dd>
-      <dt><kbd>T</kbd></dt><dd>Shout to surrender, cuff, free the captive</dd>
-      <dt><kbd>Wheel</kbd></dt><dd>Stretch or bend a reaching arm</dd>
+      <dt><kbd>R</kbd></dt><dd>Magazine out, new one, in. <b>Hold</b> for the whole reload</dd>
+      <dt><kbd>F</kbd></dt><dd>Rack, pump, work the bolt, close the gun</dd>
+      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Long gun, pistol, blade, grenade</dd>
+      <dt><kbd>X</kbd><kbd>N</kbd></dt><dd>Swap hands, drop</dd>
+      <dt><kbd>B</kbd><kbd>Wheel</kbd></dt><dd>Single or automatic, stretch a reaching arm</dd>
+      </dl><h2>Sandbox</h2><dl>
+      <dt><kbd>Q</kbd></dt><dd>Spawn menu, hold or tap</dd>
+      <dt><kbd>Z</kbd></dt><dd>Undo the last thing you made</dd>
+      <dt><kbd>K</kbd></dt><dd>Start again with a new body</dd>
+      </dl></div><div><h2>Body</h2><dl>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move, <kbd>Shift</kbd> to run</dd>
+      <dt><kbd>G</kbd></dt><dd><b>Go limp</b>, or get back up. At a run it is a dive. Lying down you can still shoot, crawl and pull yourself along by your hands</dd>
+      <dt><kbd>C</kbd><kbd>Space</kbd></dt><dd>Crouch, jump</dd>
+      <dt><kbd>Alt</kbd></dt><dd>Lean, with A or D</dd>
+      <dt><kbd>V</kbd></dt><dd>Kick doors, balls, people</dd>
+      </dl><h2>Staying alive</h2><dl>
+      <dt><kbd>H</kbd></dt><dd>Treat your worst injury</dd>
+      <dt><kbd>Tab</kbd></dt><dd>Look over your body and choose what to use</dd>
+      <dt><kbd>E</kbd></dt><dd>Help the person in front of you: bandage, CPR, cut loose, cuff</dd>
+      <dt><kbd>T</kbd></dt><dd>Shout to surrender</dd>
       <dt><kbd>P</kbd></dt><dd>Pause</dd>
-    </dl>
-  </aside>
+      </dl></div></section>
+    </div>
+  </form>
   <section id="report" class="sheet" hidden><h2 id="rtitle"></h2><p id="rwhy"></p><table><tbody id="rrows"></tbody></table><button type="button" id="rclose">File it</button></section>
 </main>
 <script type="module" src="src/main.js"></script>

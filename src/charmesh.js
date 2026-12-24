@@ -19,7 +19,11 @@ export function outfit(team) {
     else Object.assign(o, { top: '#1b2226', shirt: '#3a1c3c', leg: '#121216', boot: '#111113' });
     o.mask = rand() < (o.style === 'blazer' ? .25 : .7) ? '#0c0c0d' : null;
     o.vest = o.style === 'track' && rand() < .4 ? '#2c2f22' : null; o.armor = o.vest ? .6 : 0; if (!o.mask) o.hair = pick(HAIR);
-  } else Object.assign(o, { style: 'shirt', top: '#f0ece0', shirt: '#f0ece0', leg: '#23262b', boot: '#17110d', hood: true, mask: '#101011' });
+  } else if (team === 3) { // ordinary people
+    const s = rand(); if (s < .3) Object.assign(o, { style: 'blazer', top: pick(['#5a5648', '#39404a', '#6b4a3a']), shirt: pick(['#e8e2d2', '#9fb0bd', '#c9b48a']), leg: pick(['#2b2b30', '#4a4438']) }); else if (s < .5) Object.assign(o, { style: 'coat', top: pick(['#6d5a3c', '#2f3b46', '#5b2f2f']), shirt: pick(['#d8d2c2', '#7d8a62']), leg: '#26282c' }); else Object.assign(o, { top: pick(['#8a3b2e', '#3f6b6a', '#c7a045', '#5a6e3c', '#7a5a86', '#b9b4a6', '#34507a']), leg: pick(['#33425a', '#4b4a45', '#5c5240', '#23262b']) });
+    o.boot = pick(['#17110d', '#3a2a1c', '#d8d4c8']);
+  } else if (team === 4) Object.assign(o, { top: '#d0a02c', leg: '#d0a02c', skin: '#c8b485', hair: '#d0a02c', boot: '#1c1c1e', glove: '#1c1c1e' }); // crash-test dummy
+  else Object.assign(o, { style: 'shirt', top: '#f0ece0', shirt: '#f0ece0', leg: '#23262b', boot: '#17110d', hood: true, mask: '#101011' });
   return o;
 }
 

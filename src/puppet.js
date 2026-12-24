@@ -1,5 +1,6 @@
 // A body that another player's computer is simulating. Here it only replays the poses it is sent, but bullets, boots and hands still find it.
 import { V, clamp } from './physics.js';
+import { SC } from './character.js';
 
 const _p = V(), _UP = V(0, 1, 0);
 
@@ -22,15 +23,15 @@ export function puppetStep(c, dt) {
   if (jump) for (const p of c.list) c.game.phys.snap(p.body);
   c.vel.copy(a.v); let dy = a.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const e = Math.min(1, dt * 20); c.yaw += dy * e; c.pitch += (a.pitch - c.pitch) * e; c.bodyYaw = c.yaw; c.updateEye();
   if (c.state === 'up') for (const s of 'RL') { // footfalls, read off the feet
-    const f = c.parts['foot' + s], y = f.p.y; if (y > .115) c['hi' + s] = true; else if (c['hi' + s] && y < .085) { c['hi' + s] = false; c.game.stepSound(c, f.p, Math.hypot(a.v.x, a.v.z)); }
+    const f = c.parts['foot' + s], y = f.p.y; if (y > .115 * SC) c['hi' + s] = true; else if (c['hi' + s] && y < .085 * SC) { c['hi' + s] = false; c.game.stepSound(c, f.p, Math.hypot(a.v.x, a.v.z)); }
   }
-  c.leak(dt, c.bleeding);
+  if (!c.body.awake) c.body.outT += dt; c.leak(dt, c.bleeding);
 }
 
 function flags(c, a) {
-  const f = a.f, was = c.state; c.state = f & 2 ? 'up' : 'down'; c.rise = 1; c.ko = f & 2 ? 0 : 1; c.surrender = !!(f & 4); c.cuffed = !!(f & 8); c.follow = !!(f & 16); c.crouchV = f & 32 ? 1 : 0; c.adsV = f & 64 ? 1 : 0;
+  const f = a.f, was = c.state; c.state = f & 2 ? 'up' : 'down'; c.rise = 1; c.ko = f & 2 ? 0 : 1; c.body.awake = !!(f & 128); if (c.body.awake) c.body.outT = 0; c.surrender = !!(f & 4); c.cuffed = !!(f & 8); c.follow = !!(f & 16); c.crouchV = f & 32 ? 1 : 0; c.adsV = f & 64 ? 1 : 0;
   if (!(f & 1) && c.alive) { c.alive = false; c.deadT = c.t; }
-  c.blood = a.blood; if (c.bleeding > .15 && a.bleed <= .15) for (const w of c.wounds) if (!w.done) { w.done = true; if (c.parts[w.part].attached && c.alive) c.wrap(w); }
+  c.blood = a.blood; if (c.bleeding > .04 && a.bleed <= .04) for (const w of c.wounds) if (!w.done) { w.done = true; if (c.parts[w.part].attached && c.alive) c.wrap(w); }
   c.bleeding = a.bleed; c.hands.R.curl = a.curl[0]; c.hands.L.curl = a.curl[1];
   c.list.forEach((p, i) => { if (!(a.mask >> i & 1) && p.attached && p.parent && (a.mask >> c.list.indexOf(p.parent) & 1)) c.severLook(p, _UP); });
   if (was !== c.state || !c.grouped) { c.grouped = true; c.setGroups(); }

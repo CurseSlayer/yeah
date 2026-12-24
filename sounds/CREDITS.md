@@ -15,7 +15,7 @@ Every recording here was published on OpenGameArt under [CC0](https://creativeco
 | I | [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi |
 | J | [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) | qubodup |
 
-The clips were cut out, filtered, levelled, faded and saved as MP3. The suppressed gun is a .22 pistol, muffled, because the library has no suppressed one.
+The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshots were also slowed down or sped up a little. The suppressed gun is a .22 pistol, muffled, because the library has no suppressed one.
 
 | Files | Cut from |
 | --- | --- |
@@ -55,3 +55,12 @@ The clips were cut out, filtered, levelled, faded and saved as MP3. The suppress
 | `smg-1` to `smg-5` | Carl Gustav M45/G_20P.wav (A), Carl Gustav M45/G_31P.wav (A), Carl Gustav M45/G_22P.wav (A) |
 | `shotgun-1` to `shotgun-4` | Model 12/K_17P.wav (A), Nova/O_17P.wav (A) |
 | `supp-1` to `supp-2` | Ruger Mark III/R_30P.wav (A), Ruger Mark III/R_35P.wav (A) |
+| `battle-1` to `battle-3` | SKS/U_14P.wav (A) |
+| `bullpup-1` to `bullpup-2` | Savage 10 .300 Blackout/T_17P.wav (A), Savage 10 .300 Blackout/T_27P.wav (A) |
+| `light-1` to `light-2` | Bersa/F_41P.wav (A), Bersa/F_47P.wav (A) |
+| `autoshot-1` to `autoshot-2` | Mossberg/N_26P.wav (A) |
+| `big-1` to `big-2` | Arisaka/E_25P.wav (A), Arisaka/E_18P.wav (A) |
+| `lever-1` to `lever-2` | Marlin 336/I_17P.wav (A), Marlin 336/I_22P.wav (A) |
+| `drum-1` to `drum-3` | PPSh/P_16P.wav (A) |
+| `handcannon-1` to `handcannon-2` | 1917/B_24P.wav (A) |
+| `tiny-1` to `tiny-2` | Ruger Single Six/S_11P.wav (A), Ruger Single Six/S_14P.wav (A) |

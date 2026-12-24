@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, rand, clamp } from './physics.js';
 import { Kit, merge, paint, loft } from './mesh.js';
 import { Item } from './items.js';
+import { propShape } from './props.js';
 
 export const B = { x0: -15, x1: 15, z0: -16, z1: 4, h: 3.4 }; // building bounds
 export const EXTRACT = V(-19.5, 0, 17.5);
@@ -97,21 +98,13 @@ export class GameMap {
     this.kit.box(axis === 'x' ? .04 : .05, h, axis === 'x' ? .05 : .04, '#59605b', x, y, z); this.solids.push({ x, z, y0: y - h / 2, y1: y + h / 2, hx: axis === 'x' ? w / 2 : .1, hz: axis === 'x' ? .1 : w / 2, ry: 0 });
   }
   prop(type, x, y, z, ry = 0) {
-    const k = new Kit(), C = RAPIER.ColliderDesc, cs = []; let mass = 8, surf = 'wood', small = false;
-    if (type === 'crate') { k.box(.58, .58, .58, '#8b6a40', 0, 0, 0); for (const a of [-1, 1]) for (const b of [-1, 1]) { k.box(.62, .07, .07, '#6d5030', 0, a * .275, b * .275).box(.07, .62, .07, '#6d5030', a * .275, 0, b * .275).box(.07, .07, .62, '#6d5030', a * .275, b * .275, 0); } for (const a of [-1, 1]) k.box(.7, .06, .012, '#6d5030', 0, 0, a * .294, 0, 0, .78); cs.push(C.cuboid(.31, .31, .31)); mass = 14; }
-    else if (type === 'barrel') { const c = ['#2f5d74', '#8a3b22', '#46602f'][(Math.random() * 3) | 0]; k.ycyl(.28, .86, c, 0, 0, 0, .28, 18); for (const h of [-.43, -.14, .14, .43]) k.ycyl(.29, .025, new THREE.Color(c).multiplyScalar(.8), 0, h, 0, .29, 18); k.ycyl(.03, .02, '#222', .14, .44, 0); cs.push(C.cylinder(.44, .29)); mass = 17; surf = 'metal'; }
-    else if (type === 'chair') { k.box(.42, .035, .42, '#7a5230', 0, 0, 0).box(.42, .16, .03, '#7a5230', 0, .4, .2).box(.42, .08, .03, '#7a5230', 0, .2, .2); for (const a of [-.19, .19]) { k.box(.03, .44, .03, '#50555a', a, -.22, -.19).box(.03, .92, .03, '#50555a', a, .02, .2); cs.push(C.cuboid(.018, .22, .018).setTranslation(a, -.22, -.19), C.cuboid(.018, .46, .018).setTranslation(a, .02, .2)); } cs.push(C.cuboid(.21, .02, .21), C.cuboid(.2, .1, .018).setTranslation(0, .38, .2)); mass = 5; }
-    else if (type === 'table') { k.box(1.3, .04, .7, '#9a7a4e', 0, .35, 0); cs.push(C.cuboid(.65, .022, .35).setTranslation(0, .35, 0)); for (const a of [-.58, .58]) for (const b of [-.28, .28]) { k.box(.045, .7, .045, '#4d5256', a, 0, b); cs.push(C.cuboid(.024, .35, .024).setTranslation(a, 0, b)); } mass = 16; }
-    else if (type === 'tyre') { k.add(new THREE.TorusGeometry(.26, .1, 10, 22), '#1f1f20', 0, 0, 0, Math.PI / 2); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; cs.push(C.capsule(.06, .1).setTranslation(Math.cos(a) * .26, 0, Math.sin(a) * .26).setRotation(Q().setFromEuler(new THREE.Euler(Math.PI / 2, 0, a)))); } mass = 9; surf = 'rubber'; }
-    else if (type === 'bottle') { const c = ['#2e5a2c', '#6b4420', '#a8c3c0'][(Math.random() * 3) | 0]; k.ycyl(.034, .17, c, 0, -.03, 0).ycyl(.034, .05, c, 0, .08, 0, .013).ycyl(.013, .06, c, 0, .13, 0); cs.push(C.cylinder(.12, .032)); mass = .5; surf = 'glass'; small = true; }
-    else if (type === 'monitor') { k.box(.38, .34, .34, '#b9b39d', 0, 0, 0).box(.31, .25, .01, '#16211f', 0, .02, -.172).box(.26, .04, .26, '#a7a18c', 0, -.19, 0); cs.push(C.cuboid(.19, .2, .17)); mass = 9; surf = 'metal'; }
-    else if (type === 'cone') { k.box(.34, .03, .34, '#d2551d', 0, -.2, 0).ycyl(.12, .42, '#d2551d', 0, .02, 0, .025).ycyl(.09, .09, '#eee9dc', 0, .03, 0, .07); cs.push(C.cone(.21, .13), C.cuboid(.17, .015, .17).setTranslation(0, -.2, 0)); mass = 1.6; surf = 'rubber'; }
+    const { k, cs, mass, surf, small } = propShape(type);
     const q = Q().setFromAxisAngle(V(0, 1, 0), ry), body = this.phys.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y += .03, z).setRotation(q).setAngularDamping(.5).setLinearDamping(.05).setSleeping(true));
     for (const c of cs) this.phys.tag(this.phys.world.createCollider(c.setMass(mass / cs.length).setFriction(.6).setRestitution(.12).setCollisionGroups(grp(small ? SMALL : PROP, small ? 0xffff & ~HULL : 0xffff)), body), { kind: 'prop', surf, body });
     const m = new THREE.Mesh(k.geo(), this.M.paint); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.phys.sync(body, m); this.props.push({ body, p: V(x, y, z), q });
   }
   reset() {
-    for (const o of [...this.props, ...this.doors]) { o.body.setTranslation(o.p, true); o.body.setRotation(o.q, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true); this.phys.snap(o.body); }
+    for (const o of [...this.props, ...this.doors]) { o.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); o.body.setTranslation(o.p, true); o.body.setRotation(o.q, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true); this.phys.snap(o.body); }
     for (const g of this.glasses) g.reset();
   }
 

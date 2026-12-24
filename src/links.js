@@ -44,7 +44,9 @@ async function peerLink(code, host) {
       const gone = () => { if (conns.get(c.peer) !== c) return; conns.delete(c.peer); l.onLeave(c.peer); for (const o of conns.values()) if (o.open) o.send({ l: c.peer }); }; c.on('close', gone); c.on('error', gone);
     });
   } else {
-    const c = peer.connect(name, opts); await within(new Promise((yes, no) => { c.on('open', yes); c.on('error', no); peer.on('error', e => no(new Error(why(e)))); }), 15000, 'Found no way through to the host. A strict firewall can cause this.');
+    let c; for (let go = 0; !c?.open; go++) { // the first attempt sometimes gets nowhere, so ask twice
+      c = peer.connect(name, opts); try { await within(new Promise((yes, no) => { c.on('open', yes); c.on('error', no); peer.on('error', e => no(Object.assign(new Error(why(e)), { final: true }))); }), 9000, 'Found no way through to the host. A strict firewall can cause this.'); } catch (e) { if (go || e.final) throw e; c.close(); }
+    }
     l.send = p => { if (c.open && (c.dataChannel?.bufferedAmount || 0) < 65536) c.send({ p }); };
     c.on('data', m => { if (m?.l) l.onLeave(m.l); else if (m?.f) l.onPacket(m.f, m.p); }); c.on('close', () => l.onFail('The host left.'));
   }

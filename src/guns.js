@@ -1,6 +1,7 @@
 // The gun rack. Every maker and model here is invented; the numbers are what a real gun of that kind would do.
 // Gun frame: origin sits in the web of the firing hand, barrel along -Z, +Y up.
 //   mag    detachable magazine          pump   worked by hand after each shot, loads loose rounds
+//   melee  no trigger, swung instead     tool   the sandbox tractor beam
 //   brk    opens up to load loose rounds: 'drop' barrels tip down, 'side' cylinder swings out
 import * as THREE from 'three';
 import { V } from './physics.js';
@@ -10,6 +11,8 @@ const tube = (k, r, len, c, x, y, z) => k.add(new THREE.CylinderGeometry(r, r, l
 const ring = (k, r, w, c, x, y, z) => k.add(new THREE.TorusGeometry(r, w, 6, 18), c, x, y, z);
 const irons = (k, zf, zr, y) => k.box(.014, .03, .012, STEEL, 0, y - .02, zf).box(.003, .016, .003, WORN, 0, y - .004, zf).box(.024, .01, .02, STEEL, 0, y - .012, zr).box(.007, .008, .004, DARK, -.007, y - .004, zr).box(.007, .008, .004, DARK, .007, y - .004, zr);
 const stock = (k, c, y = .02) => k.box(.03, .04, .07, c, 0, y + .02, .075, .08).box(.03, .066, .1, c, 0, y + .004, .15, .12).box(.032, .09, .05, c, 0, y - .01, .215, .1).box(.033, .1, .01, DARK, 0, y - .014, .245, .1);
+
+const blunt = slot => ({ melee: true, slot, auto: true, rpm: 60, speed: 0, cap: 0, sight: .1, recoil: 0, climb: 0, spread: 0, support: V(0, -.05, 0), muzzle: V(0, .4, 0), magAt: V(), bolt: V(0, -.05, .01), boltTravel: 0, eject: V(), sound: 'whoosh', boltMesh(k) { k.box(.004, .004, .004, DARK, 0, 0, 0); } });
 
 export const GUNS = {
   rifle: {
@@ -150,6 +153,124 @@ export const GUNS = {
     build(k) { k.box(.04, .042, .06, '#3f4346', 0, .03, -.025).box(.008, .012, .03, WORN, 0, .056, -.005).box(.028, .06, .045, WOOD, 0, -.012, .024, .6).box(.028, .055, .04, WOOD, 0, -.045, .05, .3).box(.008, .03, .055, STEEL, 0, -.002, -.03); },
     boltMesh(k) { k.cyl(.0125, .21, STEEL, -.0125, .022, -.105).cyl(.0125, .21, STEEL, .0125, .022, -.105).cyl(.0095, .003, DARK, -.0125, .022, -.21).cyl(.0095, .003, DARK, .0125, .022, -.21).box(.006, .006, .2, '#33363a', 0, .036, -.105).ball(.003, BRASS, 0, .041, -.2, 1, 6).box(.04, .024, .12, WOOD, 0, .004, -.07); },
   },
+  battle: {
+    name: 'Grom 7 battle rifle', short: 'Grom 7', blurb: '7.6 mm, automatic, kicks hard', slot: 1, two: true, auto: true, rpm: 620, dmg: 62, speed: 820, cap: 20, mags: 4, weight: 4.3, sight: .1,
+    recoil: 1.9, climb: 11, spread: .002, support: V(0, .036, -.27), muzzle: V(0, .056, -.66), magAt: V(0, -.022, -.115), bolt: V(-.024, .066, -.12), boltTravel: .08, eject: V(.03, .06, -.06), sound: 'battle',
+    box: [[0, .045, -.12, .022, .05, .17], [0, .05, -.46, .014, .022, .2], [0, .015, .13, .016, .05, .11]],
+    build(k) {
+      k.box(.036, .06, .27, STEEL, 0, .042, -.09).box(.032, .018, .25, '#303337', 0, .08, -.09).box(.03, .092, .038, DARK, 0, -.046, .018, .3).box(.008, .038, .052, STEEL, 0, -.004, -.035);
+      k.box(.042, .05, .2, '#3b4230', 0, .046, -.31); for (let i = 0; i < 5; i++) k.box(.043, .006, .02, DARK, 0, .058, -.24 - i * .034); k.cyl(.0095, .28, STEEL, 0, .056, -.52).cyl(.013, .07, DARK, 0, .056, -.625); for (let i = 0; i < 3; i++) k.box(.027, .004, .01, '#0c0c0d', 0, .056, -.605 - i * .016);
+      irons(k, -.52, -.0, .104); k.box(.012, .03, .012, STEEL, 0, .074, -.52); stock(k, '#3b4230', .022);
+    },
+    mag(k) { k.box(.026, .1, .068, STEEL, 0, -.045, 0, -.05).box(.029, .01, .072, DARK, 0, -.096, .003, -.05); },
+    boltMesh(k) { k.box(.03, .01, .012, WORN, -.01, 0, 0).ball(.007, WORN, -.026, 0, 0, 1, 8); },
+  },
+  bullpup: {
+    name: 'Kestrel B5 bullpup', short: 'Kestrel B5', blurb: '5.6 mm, long barrel in a short rifle', slot: 1, two: true, auto: true, rpm: 760, dmg: 39, speed: 880, cap: 30, mags: 4, weight: 3.3, sight: .124,
+    recoil: .9, climb: 4.6, spread: .0024, support: V(0, .03, -.19), muzzle: V(0, .058, -.42), magAt: V(0, -.012, .135), bolt: V(-.024, .074, -.12), boltTravel: .07, eject: V(.03, .06, .1), sound: 'bullpup',
+    box: [[0, .045, -.1, .024, .045, .13], [0, .04, .13, .022, .05, .12], [0, .055, -.32, .014, .02, .09]],
+    build(k) {
+      k.box(.044, .072, .27, '#5d6348', 0, .04, .12).box(.042, .06, .24, '#5d6348', 0, .046, -.11).box(.036, .03, .13, '#4d533b', 0, .008, -.19).box(.046, .11, .012, DARK, 0, .03, .26).box(.03, .09, .036, '#4d533b', 0, -.045, .02, .28).box(.008, .035, .055, '#4d533b', 0, -.004, -.04).box(.01, .008, .1, '#4d533b', 0, -.02, -.07);
+      k.cyl(.0088, .22, STEEL, 0, .058, -.32).cyl(.0125, .045, DARK, 0, .058, -.4).box(.022, .012, .3, DARK, 0, .084, -.05);
+      tube(k, .017, .11, DARK, 0, .124, -.06); ring(k, .017, .0026, DARK, 0, .124, -.115); ring(k, .018, .003, DARK, 0, .124, -.005); for (const z of [-.1, -.02]) k.box(.012, .02, .014, STEEL, 0, .098, z); k.box(.0022, .0022, .001, RED, 0, .124, -.09);
+    },
+    mag(k) { k.box(.022, .085, .055, '#2c3032', 0, -.035, 0, -.08).box(.022, .06, .054, '#2c3032', 0, -.095, -.008, -.18).box(.026, .01, .058, DARK, 0, -.126, -.014, -.18); },
+    boltMesh(k) { k.box(.026, .01, .016, WORN, -.006, 0, 0); },
+  },
+  pdw: {
+    name: 'Vesna P5 defence weapon', short: 'Vesna P5', blurb: 'Tiny fast rounds, forty of them, almost no kick', slot: 1, two: true, auto: true, rpm: 880, dmg: 23, speed: 680, cap: 40, mags: 3, weight: 2.1, sight: .104,
+    recoil: .4, climb: 2.9, spread: .0042, support: V(0, .02, -.16), muzzle: V(0, .05, -.32), magAt: V(0, -.05, .012), bolt: V(0, .076, -.02), boltTravel: .05, eject: V(.03, .055, -.04), sound: 'light',
+    box: [[0, .045, -.09, .02, .04, .14], [0, -.03, .01, .014, .05, .02], [0, .04, .13, .012, .03, .1]],
+    build(k) {
+      k.box(.036, .056, .24, '#303436', 0, .044, -.09).box(.028, .012, .24, DARK, 0, .078, -.09).box(.03, .1, .042, '#303436', 0, -.04, .012, .14).box(.008, .03, .05, POLY, 0, -.004, -.036).box(.026, .05, .03, POLY, 0, -.002, -.17, .1).cyl(.0082, .12, STEEL, 0, .05, -.26).cyl(.012, .04, DARK, 0, .05, -.3);
+      k.box(.024, .01, .05, DARK, 0, .088, -.07).box(.004, .032, .034, DARK, -.0155, .104, -.07).box(.004, .032, .034, DARK, .0155, .104, -.07).box(.035, .004, .034, DARK, 0, .121, -.07).box(.0022, .0022, .001, RED, 0, .104, -.075); for (const x of [-.012, .012]) k.box(.005, .007, .18, WORN, x, .055, .12); k.box(.032, .08, .008, DARK, 0, .03, .212);
+    },
+    mag(k) { k.box(.02, .16, .034, '#24282a', 0, -.02, .004, .14).box(.025, .01, .042, DARK, 0, -.1, .016, .14); },
+    boltMesh(k) { k.box(.04, .008, .014, WORN, 0, 0, 0); },
+  },
+  drum: {
+    name: 'Kuzma 43 submachine gun', short: 'Kuzma 43', blurb: 'Old, wooden, and 71 rounds in the drum', slot: 1, two: true, auto: true, rpm: 850, dmg: 25, speed: 440, cap: 71, mags: 2, weight: 4.6, sight: .09,
+    recoil: .5, climb: 3.4, spread: .0062, support: V(0, .008, -.17), muzzle: V(0, .05, -.52), magAt: V(0, -.005, -.13), bolt: V(.022, .05, -.06), boltTravel: .08, eject: V(0, .08, -.08), sound: 'drum',
+    box: [[0, .045, -.12, .022, .035, .16], [0, .05, -.4, .02, .02, .14], [0, .0, .13, .016, .05, .12]],
+    build(k) {
+      k.cyl(.02, .25, STEEL, 0, .05, -.1).box(.036, .026, .24, STEEL, 0, .034, -.1).cyl(.02, .25, '#34373b', 0, .05, -.39, .0205); for (let i = 0; i < 5; i++) for (const x of [-1, 1]) k.box(.004, .012, .03, '#0c0c0d', x * .0195, .05, -.3 - i * .042); k.box(.03, .03, .012, STEEL, 0, .05, -.52).cyl(.009, .03, DARK, 0, .05, -.51);
+      k.box(.034, .034, .28, WOOD, 0, .014, -.02).box(.03, .06, .08, WOOD, 0, -.02, .05, .6).box(.03, .05, .1, WOOD, 0, -.012, .12, .2).box(.032, .1, .09, WOOD, 0, -.026, .2, .12).box(.033, .12, .012, WORN, 0, -.03, .248, .12).box(.008, .03, .05, STEEL, 0, -.006, -.04);
+      k.box(.004, .018, .012, WORN, 0, .078, -.5).box(.022, .012, .02, STEEL, 0, .076, -.08).box(.007, .008, .004, DARK, -.006, .086, -.08).box(.007, .008, .004, DARK, .006, .086, -.08);
+    },
+    mag(k) { k.box(.024, .03, .06, STEEL, 0, -.012, 0).add(new THREE.CylinderGeometry(.07, .07, .036, 24).rotateX(Math.PI / 2), '#2a2c2f', 0, -.088, 0).add(new THREE.CylinderGeometry(.055, .055, .042, 24).rotateX(Math.PI / 2), '#393c40', 0, -.088, 0).add(new THREE.CylinderGeometry(.012, .012, .05, 10).rotateX(Math.PI / 2), WORN, 0, -.088, 0); },
+    boltMesh(k) { k.box(.03, .009, .011, WORN, .008, 0, 0); },
+  },
+  autoshot: {
+    name: 'Grad 12A automatic shotgun', short: 'Grad 12A', blurb: '12 bore, box magazine, one shot per pull', slot: 1, two: true, auto: false, rpm: 230, dmg: 16, pellets: 9, speed: 400, cap: 8, mags: 3, weight: 3.8, sight: .098,
+    recoil: 3, climb: 13, spread: .036, support: V(0, .036, -.26), muzzle: V(0, .056, -.56), magAt: V(0, -.02, -.12), bolt: V(.024, .062, -.05), boltTravel: .09, eject: V(.03, .06, -.06), sound: 'autoshot', shellGun: true,
+    box: [[0, .045, -.12, .024, .05, .17], [0, .05, -.42, .016, .024, .15], [0, .02, .13, .016, .05, .11]],
+    build(k) {
+      k.box(.042, .058, .27, STEEL, 0, .044, -.09).box(.038, .02, .24, '#2f3235', 0, .08, -.08).box(.03, .092, .038, DARK, 0, -.046, .018, .3).box(.008, .038, .052, STEEL, 0, -.004, -.035).box(.046, .05, .17, DARK, 0, .046, -.29); for (let i = 0; i < 4; i++) k.box(.047, .034, .006, '#2b2d2f', 0, .046, -.23 - i * .038);
+      k.cyl(.0125, .2, STEEL, 0, .056, -.45).cyl(.017, .05, DARK, 0, .056, -.535); irons(k, -.45, -.02, .102); k.box(.012, .03, .012, STEEL, 0, .076, -.45); stock(k, DARK, .022);
+    },
+    mag(k) { k.box(.03, .13, .07, DARK, 0, -.06, -.004, -.1).box(.033, .012, .074, STEEL, 0, -.126, -.012, -.1); },
+    boltMesh(k) { k.box(.05, .011, .013, WORN, .01, 0, 0); },
+  },
+  lever: {
+    name: 'Taiga 44 lever rifle', short: 'Taiga 44', blurb: 'Seven heavy pistol rounds, worked with a lever', slot: 1, two: true, auto: false, pump: true, round: 'cartridge', rpm: 90, dmg: 74, speed: 560, cap: 7, loose: 28, weight: 3.1, sight: .084,
+    recoil: 2.2, climb: 12, spread: .0018, support: V(0, .024, -.28), muzzle: V(0, .056, -.62), magAt: V(.02, .036, -.09), bolt: V(0, -.03, -.03), boltTravel: .06, eject: V(0, .08, -.06), sound: 'lever', rackT: [.17, .18],
+    box: [[0, .04, -.12, .02, .04, .16], [0, .045, -.44, .013, .025, .2], [0, .01, .13, .016, .05, .11]],
+    build(k) {
+      k.box(.03, .066, .17, '#4d463c', 0, .036, -.07).box(.026, .008, .14, STEEL, 0, .072, -.07).cyl(.0095, .47, STEEL, 0, .058, -.38).cyl(.0085, .42, STEEL, 0, .034, -.36).box(.036, .036, .2, WOOD, 0, .036, -.26).box(.034, .034, .014, STEEL, 0, .046, -.43);
+      k.box(.028, .05, .06, WOOD, 0, .0, .04, .55).box(.028, .048, .12, WOOD, 0, -.004, .12, .2).box(.03, .1, .08, WOOD, 0, -.022, .205, .12).box(.031, .12, .01, WORN, 0, -.028, .248, .12).box(.006, .03, .01, WORN, 0, .075, .012, -.4);
+      k.box(.003, .016, .004, BRASS, 0, .076, -.6).box(.02, .008, .012, STEEL, 0, .072, -.13).box(.006, .008, .004, DARK, -.006, .08, -.13).box(.006, .008, .004, DARK, .006, .08, -.13);
+    },
+    boltMesh(k) { k.box(.008, .006, .1, WORN, 0, .02, 0).box(.008, .006, .1, WORN, 0, -.024, .03).box(.008, .046, .006, WORN, 0, -.002, -.02).box(.008, .046, .006, WORN, 0, -.002, .08); },
+  },
+  heavyrifle: {
+    name: 'Molot 12.7 heavy rifle', short: 'Molot 12.7', blurb: '12.7 mm, five rounds, goes through walls of wood', slot: 1, two: true, auto: false, pump: true, round: 'cartridge', rpm: 40, dmg: 190, speed: 850, cap: 5, loose: 15, weight: 9.5, sight: .128, zoom: .62, slow: .72,
+    recoil: 4.6, climb: 16, spread: .0007, support: V(0, .032, -.3), muzzle: V(0, .058, -.98), magAt: V(0, 0, -.1), bolt: V(.016, .062, .0), boltTravel: .11, eject: V(.03, .06, -.06), sound: 'big', rackT: [.34, .36],
+    box: [[0, .045, -.14, .026, .05, .2], [0, .055, -.66, .018, .024, .32], [0, .02, .14, .02, .055, .12]],
+    build(k) {
+      k.box(.046, .066, .34, '#3b3e33', 0, .044, -.12).box(.04, .02, .3, STEEL, 0, .086, -.12).box(.034, .095, .042, DARK, 0, -.048, .02, .3).box(.009, .04, .055, STEEL, 0, -.004, -.036).box(.034, .07, .09, STEEL, 0, -.02, -.1);
+      k.cyl(.016, .3, STEEL, 0, .058, -.42).cyl(.0135, .36, STEEL, 0, .058, -.72).box(.05, .036, .075, DARK, 0, .058, -.94).box(.052, .012, .02, '#0b0b0c', 0, .058, -.955).box(.052, .012, .02, '#0b0b0c', 0, .058, -.92); for (const x of [-1, 1]) k.cyl(.006, .24, WORN, x * .02, .028, -.46);
+      k.box(.034, .05, .16, '#3b3e33', 0, .036, .12).box(.038, .12, .05, '#3b3e33', 0, .02, .215).box(.042, .13, .018, DARK, 0, .016, .25).box(.036, .024, .12, DARK, 0, .082, .13);
+      tube(k, .018, .2, DARK, 0, .128, -.1); tube(k, .025, .06, DARK, 0, .128, -.22); tube(k, .022, .04, DARK, 0, .128, .01); ring(k, .025, .003, DARK, 0, .128, -.25); ring(k, .022, .003, DARK, 0, .128, .03); for (const z of [-.15, -.04]) k.box(.014, .026, .018, STEEL, 0, .102, z); k.box(.0007, .038, .0007, DARK, 0, .128, -.12).box(.038, .0007, .0007, DARK, 0, .128, -.12);
+    },
+    boltMesh(k) { k.cyl(.0115, .12, '#83868a', -.016, 0, -.03).box(.036, .009, .01, '#83868a', .014, -.008, .014, 0, 0, -.5).ball(.011, '#83868a', .036, -.02, .014); },
+  },
+  handcannon: {
+    name: 'Berkut 50 pistol', short: 'Berkut 50', blurb: 'Seven enormous rounds and a sore wrist', slot: 2, two: false, auto: false, rpm: 200, dmg: 68, speed: 440, cap: 7, mags: 3, weight: 1.9, sight: .066,
+    recoil: 2, climb: 18, spread: .0042, support: V(-.012, -.012, .0), muzzle: V(0, .042, -.2), magAt: V(0, -.05, .012), bolt: V(0, .044, .02), boltTravel: .05, eject: V(.02, .05, -.01), sound: 'handcannon',
+    box: [[0, .028, -.07, .017, .034, .12], [0, -.03, .012, .014, .05, .022]],
+    build(k) { k.box(.03, .024, .2, '#8d8f92', 0, .014, -.06).box(.03, .034, .13, '#a2a5a8', 0, .044, -.13).box(.02, .012, .13, '#8d8f92', 0, .064, -.13).box(.03, .102, .05, DARK, 0, -.036, .014, .2).box(.008, .03, .05, '#8d8f92', 0, -.008, -.038).cyl(.0085, .01, DARK, 0, .044, -.196).box(.004, .008, .008, DARK, 0, .072, -.18); },
+    mag(k) { k.box(.019, .1, .038, WORN, 0, .012, 0, .2).box(.027, .009, .048, DARK, 0, -.04, .009, .2); },
+    boltMesh(k) { k.box(.032, .036, .11, '#a2a5a8', 0, 0, 0).box(.008, .007, .006, DARK, -.008, .024, .045).box(.008, .007, .006, DARK, .008, .024, .045); for (let i = 0; i < 4; i++) k.box(.033, .022, .003, '#6c6f72', 0, 0, .022 + i * .009); },
+  },
+  veteran: {
+    name: 'Stoyan 45 pistol', short: 'Stoyan 45', blurb: '11 mm, eight slow heavy rounds', slot: 2, two: false, auto: false, rpm: 300, dmg: 41, speed: 260, cap: 8, mags: 3, weight: 1.15, sight: .058,
+    recoil: 1, climb: 11, spread: .0044, support: V(-.012, -.012, .0), muzzle: V(0, .036, -.165), magAt: V(0, -.05, .012), bolt: V(0, .038, -.05), boltTravel: .046, eject: V(.02, .042, -.03), sound: 'pistol',
+    box: [[0, .022, -.055, .014, .03, .1], [0, -.03, .01, .013, .045, .02]],
+    build(k) { k.box(.022, .018, .19, '#5c5a55', 0, .012, -.058).box(.02, .096, .044, '#5c5a55', 0, -.035, .012, .2).box(.027, .078, .036, WOOD, 0, -.036, .013, .2).box(.007, .026, .045, '#5c5a55', 0, -.008, -.035).cyl(.0065, .02, DARK, 0, .036, -.15).box(.006, .014, .012, WORN, 0, .036, .052, -.5); },
+    mag(k) { k.box(.015, .1, .032, WORN, 0, .012, 0, .2).box(.02, .008, .04, WORN, 0, -.04, .008, .2); },
+    boltMesh(k) { k.box(.024, .03, .2, '#6b6963', 0, 0, 0).box(.003, .007, .006, WORN, 0, .018, -.09).box(.007, .007, .006, DARK, -.0065, .018, .09).box(.007, .007, .006, DARK, .0065, .018, .09); },
+  },
+  pocket: {
+    name: 'Mysh 22 pocket pistol', short: 'Mysh 22', blurb: 'Weak and quiet, disappears in a coat', slot: 2, two: false, auto: false, quiet: .45, rpm: 380, dmg: 17, speed: 300, cap: 7, mags: 2, weight: .45, sight: .046,
+    recoil: .3, climb: 5, spread: .009, support: V(-.012, -.012, .0), muzzle: V(0, .028, -.09), magAt: V(0, -.04, .01), bolt: V(0, .029, -.018), boltTravel: .03, eject: V(.016, .034, -.02), sound: 'tiny',
+    box: [[0, .016, -.03, .011, .022, .055], [0, -.02, .008, .01, .032, .016]],
+    build(k) { k.box(.018, .014, .1, '#7f8286', 0, .01, -.03).box(.02, .068, .034, DARK, 0, -.024, .01, .15).box(.006, .02, .034, '#7f8286', 0, -.006, -.028).cyl(.005, .012, DARK, 0, .028, -.084); },
+    mag(k) { k.box(.013, .07, .026, WORN, 0, .012, 0, .15).box(.018, .007, .034, DARK, 0, -.024, .006, .15); },
+    boltMesh(k) { k.box(.02, .022, .12, '#8d9094', 0, 0, 0).box(.003, .005, .004, DARK, 0, .013, -.05).box(.006, .005, .004, DARK, -.005, .013, .054).box(.006, .005, .004, DARK, .005, .013, .054); },
+  },
+  // ---- no trigger: things to hit people with. The handle runs up through the fist, the business end is on top ----
+  knife: { ...blunt(3), name: 'Kitchen knife', short: 'Knife', blurb: 'Quiet. Find the gap in the vest', two: false, weight: .3, dmg: 34, blade: true, reach: .3, swing: .42, box: [[0, .02, .0, .008, .13, .016]],
+    build(k) { k.box(.018, .1, .024, '#1d1714', 0, -.035, .014, .12).box(.022, .006, .034, WORN, 0, .018, .008, .12).box(.003, .17, .028, '#b9bdc0', 0, .105, -.002, .12).box(.003, .04, .016, '#b9bdc0', 0, .2, -.016, .35); } },
+  pipe: { ...blunt(3), name: 'Steel pipe', short: 'Pipe', blurb: 'Breaks bones, breaks doors', two: false, weight: 1.6, dmg: 30, reach: .55, swing: .62, box: [[0, .16, -.01, .014, .3, .014]],
+    build(k) { k.ycyl(.0135, .62, '#6e7174', 0, .17, -.008).ycyl(.02, .05, '#55585b', 0, .46, -.008).ycyl(.0165, .13, '#23211f', 0, -.04, -.008); } },
+  axe: { ...blunt(3), name: 'Fire axe', short: 'Fire axe', blurb: 'Slow, and takes limbs off', two: true, weight: 2.6, dmg: 62, blade: true, chop: true, reach: .62, swing: .85, support: V(0, .2, -.01), box: [[0, .14, -.01, .014, .34, .016], [0, .46, -.04, .014, .05, .09]],
+    build(k) { k.ycyl(.0145, .74, '#b0392a', 0, .14, -.008, .013).ycyl(.0165, .16, '#2a211c', 0, -.1, -.008).box(.026, .07, .06, '#8e1f18', 0, .47, -.012).box(.016, .075, .06, '#a92a20', 0, .47, -.065).box(.007, .1, .03, '#b9bdc0', 0, .47, -.105).box(.012, .02, .07, '#b9bdc0', 0, .478, .045, -.15); } },
+  // ---- the sandbox tool ----
+  beam: { ...blunt(4), melee: false, tool: true, name: 'Tractor beam', short: 'Tractor beam', blurb: 'Hold to carry anything, other button freezes it, wheel moves it', two: true, weight: 2.4, sight: .1, support: V(0, .03, -.2), muzzle: V(0, .052, -.36), box: [[0, .045, -.12, .03, .05, .2]],
+    build(k) {
+      k.box(.06, .07, .22, '#c98a1b', 0, .046, -.06).box(.05, .02, .2, DARK, 0, .09, -.06).box(.03, .09, .038, DARK, 0, -.045, .018, .3).box(.04, .03, .1, DARK, 0, .016, -.2).cyl(.022, .14, '#3a3d40', 0, .052, -.24).box(.05, .06, .06, '#3a3d40', 0, .046, .08);
+      for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; k.box(.01, .01, .11, '#c98a1b', Math.cos(a) * .034, .052 + Math.sin(a) * .034, -.33, 0, 0, a); } k.ball(.017, '#8dffd0', 0, .052, -.33, 1, 10); for (let i = 0; i < 3; i++) ring(k, .026, .004, '#8a5a2a', 0, .052, -.19 - i * .024);
+    } },
 };
 export const GUN_KEYS = Object.keys(GUNS);
-export const LONG = GUN_KEYS.filter(k => GUNS[k].slot === 1), SIDE = GUN_KEYS.filter(k => GUNS[k].slot === 2);
+export const LONG = GUN_KEYS.filter(k => GUNS[k].slot === 1), HAND = GUN_KEYS.filter(k => GUNS[k].melee), SHOOT = GUN_KEYS.filter(k => GUNS[k].slot < 3), SIDE = GUN_KEYS.filter(k => GUNS[k].slot === 2);
