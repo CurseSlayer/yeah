@@ -1,6 +1,6 @@
 # Routine Entry
 
-A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, bolt parts onto 31 guns, and patch people up organ by organ. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
+A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, bolt parts onto 31 guns, patch people up organ by organ, or fight over a wide battlefield with a drone overhead. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
 
 ## Play
 
@@ -32,6 +32,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 
 ## Modes
 
+- **Battlefield**: 6 against 6 over Hill 60, 190 by 140 metres of trenches, craters, woods and ruins. Stand by a flag to take it. Each side has 45 lives, and holding fewer flags drains them.
 - **Sandbox**: `Q` opens the spawn menu with props, every weapon, attachments, armour, medicine, balls and people of different sizes. `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
 - **Homicide**: eight strangers in the works. One is a murderer with a knife, one has a revolver, and nobody is told who. Shoot an innocent and you drop the gun.
 - **Raid**: 4 against 4, first to three rounds. Play either side.
@@ -51,6 +52,9 @@ Each player's computer decides what happens to their own body, so there is no pr
 | Alt with A or D | Lean |
 | G | Go limp, or get up again. At a run it is a dive. While down you can shoot, wriggle, and pull yourself along with your hands |
 | V | Kick |
+| Shift while aiming | Hold your breath |
+| Wheel while aiming | Turn the 8x scope between 3x and 9x |
+| J | Send up your drone, or go back to your own eyes |
 | H | Treat your worst injury |
 | Tab | Body screen: vital signs, injuries, and everything in your medical pouch. Also works on the person in front of you |
 | E | Help the person in front of you: bandage, CPR, cut loose, cuff |
@@ -58,6 +62,21 @@ Each player's computer decides what happens to their own body, so there is no pr
 | Wheel | Extend a reaching arm, or move what the tractor beam holds |
 | Q, Z, K | Sandbox: spawn menu, undo, new body |
 | P or Esc | Pause |
+
+## The drone
+
+Only players have one, and not in homicide. Your body stands where you left it while you fly, so hide first.
+
+| Key | What it does |
+| --- | --- |
+| WASD, mouse, Shift | Fly and look, faster with Shift |
+| Space / C | Up / down |
+| LMB or F | Drop one of your grenades |
+| RMB | Mark the people in the middle of the picture for your side |
+| Wheel | Zoom |
+| E | Fly itself home |
+
+The battery lasts under two minutes and the signal fades towards 165 metres. Bots shoot at it when they notice it, and a new one takes 40 seconds.
 
 ## Health
 
@@ -85,6 +104,7 @@ The numbers are tuned for a game. This is not medical advice.
 - **Size**: everybody has their own height and build. Heavy people are harder to knock down and bleed out more slowly, but run and turn slowly. Choose your own under **Body and armour**.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
 - **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. **Options** has a setting for less gore, or none.
+- **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
 - **Armour** stops a set number of hits, shown next to your body in the corner. A stopped round still hurts. Pick up a vest or helmet to wear it; the old one drops.
 
 | Armour | Stops | Hits | Weight |
@@ -138,7 +158,15 @@ All 31 are made up, with ordinary calibres and mechanisms. Load them the way the
 
 Most guns take attachments, chosen on the **Guns** page or from the sandbox's spawn menu: sights (red dot, holographic, 2x, 4x, 8x), muzzles (suppressor, brake, flash hider, choke, long barrel), grips and a bipod, a laser and a torch, and extended or quick magazines. Each one changes the numbers and the model.
 
+Sights work like real ones. The dot of a red dot or holographic sight stays on the target even when your eye is off centre. Only the glass of a scope magnifies, and it goes dark at the edge when your eye is out of line.
+
 There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox a tractor beam that carries and freezes things.
+
+## Bots
+
+Both sides use the same rules. They fire from cover and hide again, pin people down while others go round the side, pull back when hurt, patch themselves up, throw grenades and run from yours. Near misses spoil their aim.
+
+They also have different nerve. Somebody pinned down, wounded, alone or held at gunpoint may drop their gun and give up without being told; a few never will. Do not shoot them: cuff them with `E`.
 
 ## How it works
 
@@ -150,6 +178,9 @@ There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox 
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.
 - `src/map.js`, `src/bot.js`: the level, its navigation grid, and the bots.
+- `src/field.js`, `src/battle.js`: the battlefield, and its flags, lives and reinforcements.
+- `src/tactics.js`: how the bots use cover, flank, throw grenades and give up.
+- `src/optics.js`: lenses, reticles and magnification. `src/drone.js`: the drone.
 - `src/guns.js`, `src/props.js`: the weapons, and the furniture and junk.
 - `src/net.js`, `src/links.js`, `src/puppet.js`: what is sent between players, the three ways to send it, and how other players' bodies are replayed. `server.mjs` is the web server and relay.
 - `src/main.js`: rounds, input, camera, main loop.

@@ -11,12 +11,14 @@ const FLESH = '#5e0a0a', BONE = '#d9cdb0';
 export function dice(seed) { let s = (seed * 2654435761 + 97) >>> 0; const r = (a = 1, b) => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; const u = ((t ^ t >>> 14) >>> 0) / 4294967296; return b === undefined ? u * a : a + u * (b - a); }; r.pick = l => l[r() * l.length | 0]; return r; }
 
 // Clothes, face, height in centimetres and build from 0 (thin) to 100 (very heavy). vest and helm are what this sort of person usually wears: see armor.js
-export function outfit(team, seed = Math.random() * 1e6 | 0) {
+export function outfit(team, seed = Math.random() * 1e6 | 0, war = false) {
   const rnd = dice(seed), pick = rnd.pick, bell = () => (rnd() + rnd() + rnd()) / 3, o = { seed, skin: pick(SKIN), hair: pick(HAIR), eye: pick(['#2d4a63', '#3b2616', '#3b2616', '#46583a', '#4b5a62']), team, vest: 0, helm: 0, kit: '#2c2f22', style: 'plain', camo: 0, cm: Math.round(164 + bell() * 42), build: Math.round(clamp(bell() * 104 - 8, 0, 100)), beard: rnd() < .34 };
   if (team === 0) { // response group: camo fatigues, blue or green plate vest, helmet, balaclava
     const g = rnd() < .4;
     Object.assign(o, { top: g ? '#6d7350' : '#8d9fb0', leg: g ? '#6d7350' : '#8d9fb0', camo: g ? 2 : 1, boot: '#101012', glove: rnd() < .5 ? '#1b1d20' : null, kit: pick(['#25424c', '#2a3d30', '#1f3440']), pot: g ? '#4a4f2c' : '#3a4648', mask: rnd() < .7 ? '#0c0c0d' : null, vest: pick([2, 2, 2, 3]), helm: pick([2, 2, 2, 3]) });
     o.cm = Math.max(o.cm, 176);
+  } else if (team === 1 && war) { // militia: worn olive and brown, whatever armour could be found
+    const t = pick(['#5d5a3a', '#6a5a40', '#4f5238', '#5a4a36']); Object.assign(o, { top: t, leg: pick([t, '#4a4632', '#3f3a2c']), camo: rnd() < .55 ? 2 : 0, boot: '#1c1611', glove: rnd() < .35 ? '#3a3024' : null, kit: pick(['#4a3f2a', '#54492f', '#3c3626']), pot: pick(['#5a5638', '#4c4f3a', '#6a5f44']), mask: rnd() < .3 ? '#2a2620' : null, vest: pick([1, 1, 2, 2]), helm: pick([0, 1, 1, 1, 2]) });
   } else if (team === 1) {
     o.style = pick(['track', 'track', 'track', 'blazer', 'coat']);
     if (o.style === 'track') { const t = pick([['#251f6b', '#e9e6de', '#5b2a62'], ['#173d2b', '#e9e6de', '#2c1a38'], ['#3a1540', '#c9c06a', '#1c5a3a'], ['#7a1a1a', '#e9e6de', '#1c1c20']]); Object.assign(o, { top: t[0], stripe: t[1], yoke: t[2], leg: rnd() < .5 ? t[0] : pick(['#2d5a63', '#1c1c22']), boot: '#e6e2d8' }); }

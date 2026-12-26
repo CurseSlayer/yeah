@@ -1,6 +1,6 @@
 # Sound credits
 
-Every recording here was published on OpenGameArt under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), checked on each page on 23 December 2026. Credit is not required, but these people earned it.
+Every recording here was published on OpenGameArt or Freesound under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain), checked on each page in December 2026. Credit is not required, but these people earned it.
 
 | | Collection | By |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ Every recording here was published on OpenGameArt under [CC0](https://creativeco
 | H | [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck |
 | I | [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi |
 | J | [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) | qubodup |
+| K | [Dji Mavic Mini 2 take-off](https://freesound.org/s/683300/) | Sadiquecat |
 
 The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshots were also slowed down or sped up a little. The suppressed gun is a .22 pistol, muffled, because the library has no suppressed one.
 
@@ -66,3 +67,4 @@ The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshot
 | `tiny-1` to `tiny-2` | Ruger Single Six/S_11P.wav (A), Ruger Single Six/S_14P.wav (A) |
 | `supr-1` to `supr-2` | `carbine-1` and `carbine-2` above, muffled and cut short |
 | `thump-1` to `thump-2` | `shotgun-1` and `shotgun-2` above, slowed down and muffled |
+| `drone-1` | The hovering part (K), looped |

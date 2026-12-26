@@ -21,14 +21,14 @@ class Pack {
   constructor(n) { this.b = new Uint8Array(n); this.d = new DataView(this.b.buffer); this.o = 0; }
   u8(v) { this.d.setUint8(this.o, clamp(Math.round(v), 0, 255)); this.o++; } i8(v) { this.d.setInt8(this.o, clamp(Math.round(v), -127, 127)); this.o++; }
   u16(v) { this.d.setUint16(this.o, v); this.o += 2; } i16(v) { this.d.setInt16(this.o, clamp(Math.round(v), -32767, 32767)); this.o += 2; }
-  pos(p) { this.i16(p.x * 500); this.i16(p.y * 500); this.i16(p.z * 500); } vel(v) { this.i8(v.x * 8); this.i8(v.y * 8); this.i8(v.z * 8); }
+  pos(p) { this.i16(p.x * 330); this.i16(p.y * 330); this.i16(p.z * 330); } vel(v) { this.i8(v.x * 8); this.i8(v.y * 8); this.i8(v.z * 8); }
   quat(q) { const c = [q.x, q.y, q.z, q.w]; let m = 0; for (let i = 1; i < 4; i++) if (Math.abs(c[i]) > Math.abs(c[m])) m = i; const s = c[m] < 0 ? -1 : 1; let v = m, k = 0; for (let i = 0; i < 4; i++) if (i !== m) { v += clamp(Math.round(c[i] * s * 722) + 512, 0, 1023) * 4 * 1024 ** k; k++; } this.d.setUint32(this.o, v); this.o += 4; }
   text() { let s = ''; for (let i = 0; i < this.o; i++) s += String.fromCharCode(this.b[i]); return btoa(s); }
 }
 class Unpack {
   constructor(t) { const s = atob(t); this.n = s.length; const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); this.d = new DataView(b.buffer); this.o = 0; }
   u8() { return this.d.getUint8(this.o++); } i8() { return this.d.getInt8(this.o++); } u16() { this.o += 2; return this.d.getUint16(this.o - 2); } i16() { this.o += 2; return this.d.getInt16(this.o - 2); }
-  pos() { return V(this.i16() / 500, this.i16() / 500, this.i16() / 500); } vel() { return V(this.i8() / 8, this.i8() / 8, this.i8() / 8); }
+  pos() { return V(this.i16() / 330, this.i16() / 330, this.i16() / 330); } vel() { return V(this.i8() / 8, this.i8() / 8, this.i8() / 8); }
   quat() { const v = this.d.getUint32(this.o); this.o += 4; const m = v & 3, c = [0, 0, 0, 0]; let k = 0, s = 0; for (let i = 0; i < 4; i++) if (i !== m) { const x = ((Math.floor(v / (4 * 1024 ** k)) & 1023) - 512) / 722; c[i] = x; s += x * x; k++; } c[m] = Math.sqrt(Math.max(0, 1 - s)); return Q().set(...c).normalize(); }
 }
 
@@ -55,7 +55,7 @@ export class Net {
   claim(o) { if (!o || o.own === this.n || o.own === undefined) return true; if (o.holder?.remote || o.wearer?.remote) return false; o.own = this.n; o.claimN = o.claimN + 1 & 255; o.track = null; o.claimT = this.simT; o.quiet = 0; return true; }
   claimBody(b) { return b?.thing ? this.claim(b.thing) : true; }
   free(it) { // out of whatever hand or holster it was in
-    if (it.stowed) { const w = it.wearer; it.stowed = false; it.wearer = null; if (w) w.slots[it.def.slot] = null; this.game.scene.add(it.group); it.body.setEnabled(true); this.game.phys.synced.add(it.body.syncEntry); this.game.phys.snap(it.body); }
+    if (it.stowed) { const w = it.wearer; it.stowed = false; it.wearer = null; if (w) w.slots[it.def.slot] = null; this.game.scene.add(it.group); this.game.phys.enable(it.body, true); this.game.phys.synced.add(it.body.syncEntry); this.game.phys.snap(it.body); }
     const c = it.holder; if (c) { const h = c.hands[it.hand]; if (h.item === it) h.item = null; if (!c.remote) { h.act = null; c.cancelActs(); } it.release(); } if (it.body.bodyType() !== RAPIER.RigidBodyType.Dynamic) it.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
   }
   apply(peer, r) {
@@ -109,6 +109,10 @@ export class Net {
       case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
       case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
       case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
+      case 'drone': G.drones.told(peer.n, a); return;
+      case 'dhit': { const d = G.drones.all.get(a[0]); if (a[0] === this.n && d) d.hurt(clamp(num(1), 0, 90), this.char(a[2])); return; }
+      case 'mark': { const c = this.char(a[0]); if (c && G.player && (G.foes(G.player, c) || G.mode === 'yard') && this.byN(peer.n)?.side === this.side) G.drones.mark(c); return; }
+      case 'flag': { const f = G.battle.flags[a[0]]; if (f && G.mode === 'battle') { f.own = num(1) ? 1 : 0; G.battle.said(f, f.own); } return; }
       case 'boom': G.boomAt(P(0), this.char(a[3])); return;
       case 'die': { const c = this.char(a[0]); if (!c || c.own !== peer.n || c.mourned) return; c.alive = false; c.deadT ??= c.t; c.cause = clip(a[2], 8); G.onDeath(c, this.char(a[1]), true); return; }
       case 's': if (a[5]) for (const c of G.chars) if (c.face && c.remote && c.eye.distanceTo(P(1)) < .5) c.face.talk = 1; if (SOUNDS[a[0]]) G.audio.at(SOUNDS[a[0]], P(1), clamp(num(4), 0, 1.5), a[5] ? { kind: clip(a[5], 8), pitch: clamp(num(6), .5, 2) } : 0); return;
@@ -144,11 +148,12 @@ export class Net {
     for (const [id, n, name, side] of w.p) { const o = this.players.get(id); if (o) { o.n = n; o.name = cleanName(name); o.side = side; } else this.players.set(id, { id, n, name: cleanName(name), side, last: performance.now() }); }
     for (const [id] of this.players) if (!w.p.some(r => r[0] === id)) this.players.delete(id);
     G.score = [w.s[0] | 0, w.s[1] | 0]; G.roundN = w.k | 0; G.netClock = w.c;
-    if (w.r !== this.rid) { this.rid = w.r; G.newRound(['raid', 'hostage', 'yard', 'homicide'].includes(w.m) ? w.m : 'yard'); }
+    if (w.r !== this.rid) { this.rid = w.r; G.newRound(['raid', 'hostage', 'yard', 'homicide', 'battle'].includes(w.m) ? w.m : 'yard'); }
     for (const c of [...G.chars]) if (!w.h.some(r => r[0] === c.cid)) G.remove(c);
-    for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: idx & 7, name: clip(name, 12) || 'Nobody', player: own === this.n, gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
+    for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: clamp(idx | 0, 0, 11), name: clip(name, 12) || 'Nobody', player: own === this.n, gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
     if (!w.h.some(r => r[3] === this.n) && G.player) G.player = null;
     this.echo = true; for (const i of w.g || []) { const g = G.map.glasses[i]; if (g && !g.broken) g.smash(); } this.echo = false;
+    if (G.mode === 'battle' && Array.isArray(w.b)) G.battle.unpack(w.b);
     if (w.o && !G.over) G.finishLook(w.o[0], clip(w.o[1], 60)); G.scoreText();
   }
   readState(peer, s, t) {
@@ -168,7 +173,7 @@ export class Net {
     const item = o instanceof Item, kind = item ? o.kind : 'prop', type = !item || kind === 'nade' ? 0 : kind === 'ball' ? BALL_KEYS.indexOf(o.type) : kind === 'med' ? MED_KEYS.indexOf(o.type) : kind === 'junk' ? JUNK_KEYS.indexOf(o.type) : kind === 'armor' ? ARMOR_KEYS.indexOf(o.type) : GUN_KEYS.indexOf(o.type), who = o.holder || o.wearer;
     k.u16(o.nid); k.u8(o.claimN); k.u8(KINDS.indexOf(kind)); k.u8(type); k.u8((o.holder ? 1 : 0) | (o.hand === 'L' ? 2 : 0) | (o.stowed ? 4 : 0) | (o.hasMag ? 8 : 0) | (o.chambered ? 16 : 0) | (o.open ? 32 : 0) | (o.lit === false ? 64 : 0)); k.u8(who?.idx ?? 0); k.u8(o.kind === 'mag' ? o.rounds : o.kind === 'armor' ? o.hp * 10 : o.mag || 0); k.u16(o.att && item ? code(o.att) : 0); k.pos(o.stowed ? who.pos() : o.body.translation()); k.quat(o.body.rotation()); k.vel(o.stowed ? _z : o.body.linvel());
   }
-  snapshotWorld() { const G = this.game; return { r: this.rid, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), h: G.chars.map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined }; }
+  snapshotWorld() { const G = this.game; return { r: this.rid, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), h: G.chars.map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined, b: G.mode === 'battle' ? G.battle.pack() : undefined }; }
 
   update() {
     const now = performance.now(); if (now < this.next) return; this.next = Math.max(now - 20, this.next + this.link.rate);

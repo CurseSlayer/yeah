@@ -29,10 +29,10 @@ export class FX {
     const inst = (geo, mat, n, cols) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) { m.setMatrixAt(i, HIDE); if (cols) m.setColorAt(i, col.set('#fff')); } sc.add(m); return m; };
     const plane = new THREE.PlaneGeometry(1, 1);
     const wet = t => new THREE.MeshStandardMaterial({ map: t, alphaTest: .35, roughness: .22, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.splats = [splatTex(1), splatTex(2)].map(t => ({ m: inst(plane, wet(t), 260, true), i: 0, n: 260 })); this.splats.forEach(s => (s.m.receiveShadow = true));
+    this.splats = [splatTex(1), splatTex(2)].map(t => ({ m: inst(plane, wet(t), 520, true), i: 0, n: 520 })); this.splats.forEach(s => (s.m.receiveShadow = true));
     this.pools = { m: inst(plane, wet(splatTex(0)), 60, true), i: 0, n: 60, list: [] }; this.pools.m.receiveShadow = true;
     this.holes = { m: inst(plane, new THREE.MeshBasicMaterial({ map: holeTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 220), i: 0, n: 220 };
-    this.dropM = inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#6a0506', roughness: .15 }), 360); this.drops = []; this.dropM.castShadow = false;
+    this.dropM = inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#6a0506', roughness: .15 }), 900); this.drops = []; this.dropM.castShadow = false;
     const cs = new Kit(); cs.cyl(.0055, .036, '#c39a45', 0, 0, 0).cyl(.0062, .003, '#a07a30', 0, 0, .017);
     const cg = cs.geo(); this.caseM = inst(cg, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .8, roughness: .3 }), 90); this.cases = []; this.caseI = 0;
     this.wetSpots = [];
@@ -76,7 +76,12 @@ export class FX {
   isWet(p) { return this.wetSpots.some(w => (w.x - p.x) ** 2 + (w.z - p.z) ** 2 < w.r * w.r); }
   footprint(p, yaw, k) { q1.setFromAxisAngle(UP, yaw).multiply(q2.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)); const set = this.splats[0], i = set.i = (set.i + 1) % set.n; m4.compose(v1.set(p.x, p.y - .032, p.z), q1, s1.set(.17, .42, 1)); set.m.setMatrixAt(i, m4); set.m.setColorAt(i, col.set('#4a0405').lerp(new THREE.Color('#6b5a50'), 1 - k)); set.m.instanceMatrix.needsUpdate = set.m.instanceColor.needsUpdate = true; }
 
-  addDrop(p, v, s) { if (this.drops.length < 360) this.drops.push({ p: p.clone(), v, s, life: 2.4 }); }
+  // One bead of a stream under pressure. src is the wound, so what lands gathers into its own puddle
+  jet(at, n, v0, base, wob, fat, src) {
+    const q = this.game.time * .9; if (this.drops.length > 840) return; const v = V(n.x + Math.sin(wob) * .07 + rand(-.035, .035), n.y + .1 + Math.sin(wob * 1.7) * .06 + rand(-.035, .035), n.z + Math.cos(wob * .8) * .07 + rand(-.035, .035)).multiplyScalar(v0 * rand(.86, 1.06)); v.add(base);
+    this.drops.push({ p: V(at.x, at.y, at.z).addScaledVector(v, rand(.008)), v, s: rand(.0036, .0075) * fat, life: 2.4, long: 2.1, src }); if (Math.random() < .035) this.particle(at, V(v.x, v.y, v.z).multiplyScalar(.6), .03, rand(.08, .16), rand(.25, .4), '#6e0a0a', .5, 2, -5);
+  }
+  addDrop(p, v, s) { if (this.drops.length < 800) this.drops.push({ p: p.clone(), v, s, life: 2.4 }); }
   blood(at, dir, n, sp = 2) {
     if (this.game.gore === 0) return this.puff(at, dir, 3, '#b8b2a6'); n *= this.game.gore === 1 ? .5 : 1;
     for (let i = 0; i < n; i++) this.addDrop(at, V(dir.x, dir.y, dir.z).multiplyScalar(sp * rand(.2, 1.2)).add({ x: rand(-1, 1) * sp * .35, y: rand(-.2, 1) * sp * .45, z: rand(-1, 1) * sp * .35 }), rand(.003, .011));
@@ -115,10 +120,10 @@ export class FX {
     const phys = this.game.phys; let casts = 0;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i]; d.v.y -= 9.81 * dt; d.life -= dt; const L = d.v.length(), step = L * dt; let kill = d.life <= 0;
-      if (casts < 90 && step > 0) { casts++; v1.copy(d.v).divideScalar(L); const h = phys.cast(d.p, v1, step + .01, STATIC); if (h) { v2.copy(d.p).addScaledVector(v1, h.t); this.splat(v2, h.n, clamp(d.s * rand(24, 46), .1, .6)); if (Math.random() < .2) this.game.audio.at('drip', v2, .25); kill = true; } }
-      if (kill || d.p.y < -1) { this.drops.splice(i, 1); continue; } d.p.addScaledVector(d.v, dt);
+      if (casts < 260 && step > 0) { casts++; v1.copy(d.v).divideScalar(L); const h = phys.cast(d.p, v1, step + .01, STATIC); if (h) { v2.copy(d.p).addScaledVector(v1, h.t); if (!d.src || Math.random() < .3) this.splat(v2, h.n, d.src ? rand(.07, .2) : clamp(d.s * rand(24, 46), .1, .6)); if (d.src && h.n.y > .7 && Math.random() < .3) this.pool(v2.clone().addScaledVector(h.n, .05), Math.min(1.05, .1 + (d.src.spill = (d.src.spill || 0) + .0045)), d.src); if (Math.random() < (d.src ? .03 : .2)) this.game.audio.at('drip', v2, .25); kill = true; } }
+      if (kill || d.p.y < -14) { this.drops.splice(i, 1); continue; } d.p.addScaledVector(d.v, dt);
     }
-    for (let i = 0; i < Math.max(this.drops.length, this.lastDrops || 0); i++) { const d = this.drops[i]; if (!d) { this.dropM.setMatrixAt(i, HIDE); continue; } const L = d.v.length() || 1; q1.setFromUnitVectors(UP, v1.copy(d.v).divideScalar(L)); this.dropM.setMatrixAt(i, m4.compose(d.p, q1, s1.set(d.s * .8, d.s * (1 + L * .35), d.s * .8))); }
+    for (let i = 0; i < Math.max(this.drops.length, this.lastDrops || 0); i++) { const d = this.drops[i]; if (!d) { this.dropM.setMatrixAt(i, HIDE); continue; } const L = d.v.length() || 1; q1.setFromUnitVectors(UP, v1.copy(d.v).divideScalar(L)); this.dropM.setMatrixAt(i, m4.compose(d.p, q1, s1.set(d.s * .8, d.s * (1 + L * .35 * (d.long || 1)), d.s * .8))); }
     this.lastDrops = this.drops.length; this.dropM.instanceMatrix.needsUpdate = true;
     let pch = false; for (const e of this.pools.list) if (e.s < e.t - .002) { e.s = lerp(e.s, e.t, Math.min(1, dt * .35)); q1.setFromUnitVectors(Z, e.n).multiply(q2.setFromAxisAngle(Z, e.rot)); this.pools.m.setMatrixAt(e.i, m4.compose(v1.copy(e.p).addScaledVector(e.n, .0125), q1, s1.set(e.s * e.ar, e.s, 1))); pch = true; } if (pch) this.pools.m.instanceMatrix.needsUpdate = true;
     for (const c of this.cases) if (!c.rest) {

@@ -13,15 +13,18 @@ export function patchShaders() {
   const code = `
   { vec3 wp = (-vViewPosition) * mat3(viewMatrix) + cameraPosition;
     vec2 hd = abs(wp.xz - vec2(0., -6.)) - vec2(15., 10.);
-    float inside = (1. - smoothstep(-1.6, .1, max(hd.x, hd.y))) * step(wp.y, 3.45);
-    float occ = mix(1., .66, inside) * mix(.62, 1., smoothstep(-.02, .5, wp.y));
+    float inside = (1. - smoothstep(-1.6, .1, max(hd.x, hd.y))) * step(wp.y, 3.45), low = smoothstep(-.02, .5, wp.y);
+    #ifdef USE_FOG
+    if (fogNear > 30.) { inside = 0.; low = 1.; } // out on the battlefield there is no works to be inside of
+    #endif
+    float occ = mix(1., .66, inside) * mix(.62, 1., low);
     occ *= mix(1., mix(1., .72, smoothstep(2.7, 3.4, wp.y)), inside);
     reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= occ; }`;
   for (const k of ['standard', 'physical']) THREE.ShaderLib[k].fragmentShader = THREE.ShaderLib[k].fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>' + code);
 }
 
-function tex(size, draw, srgb = true) { // drawn large, then crunched to a quarter so pixels show up close
-  const big = document.createElement('canvas'); big.width = big.height = size; draw(big.getContext('2d'), size); const c = document.createElement('canvas'); c.width = c.height = Math.max(64, size / 4); const cg = c.getContext('2d'); cg.drawImage(big, 0, 0, c.width, c.height); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
+function tex(size, draw, srgb = true) { // drawn large, then halved, which takes the edge off the brush
+  const big = document.createElement('canvas'); big.width = big.height = size; draw(big.getContext('2d'), size); const c = document.createElement('canvas'); c.width = c.height = Math.max(64, size / 2); const cg = c.getContext('2d'); cg.drawImage(big, 0, 0, c.width, c.height); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 const speck = (g, S, n, cols, r0, r1, a) => { for (let i = 0; i < n; i++) { g.globalAlpha = rand(a * .3, a); g.fillStyle = cols[(Math.random() * cols.length) | 0]; const r = rand(r0, r1); g.beginPath(); g.ellipse(rand(S), rand(S), r, r * rand(.5, 1), rand(3), 0, 7); g.fill(); } g.globalAlpha = 1; };
 const cracks = (g, S, n, col, w = 1) => { g.strokeStyle = col; for (let i = 0; i < n; i++) { let x = rand(S), y = rand(S), a = rand(6.3); g.lineWidth = rand(.4, w); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { a += rand(-.7, .7); x += Math.cos(a) * S * .035; y += Math.sin(a) * S * .035; g.lineTo(x, y); } g.stroke(); } };
 
@@ -51,10 +54,27 @@ function worldBox(x, y, z, w, h, d, size, ry = 0) {
   if (ry) g.rotateY(ry); g.translate(x, y + h / 2, z); return g;
 }
 
+export { tex, speck, cracks };
 export class GameMap {
   constructor(game) {
-    this.game = game; this.phys = game.phys; this.scene = game.scene; this.M = materials(); this.bins = {}; this.solids = []; this.doors = []; this.glasses = []; this.props = []; this.kit = new Kit();
-    this.build(); this.flush(); this.nav();
+    this.game = game; this.phys = game.phys; this.scene = new THREE.Group(); game.scene.add(this.scene); this.M = game.mats ||= materials(); this.C = .4; this.nx0 = -32; this.nz0 = -22; this.nw = 160; this.nh = 135; this.lamps = []; this.phys.rec = this.cols = []; this.bins = {}; this.solids = []; this.doors = []; this.glasses = []; this.props = []; this.kit = new Kit();
+    this.build(); this.flush(); this.nav(); this.findCover(); this.phys.rec = null; this.on = true;
+  }
+  y() { return 0; } // height of the ground
+  // Only one map is there at a time. The other keeps its models but nothing can touch them
+  activate(on) {
+    if (this.on === on) return; this.on = on; this.scene.visible = on; for (const c of this.cols) if (!c.parent()?.isDynamic()) c.setEnabled(on);
+    for (const o of [...this.props, ...this.doors]) { this.phys.enable(o.body, on); const s = o.body.syncEntry; if (on) this.phys.synced.add(s); else this.phys.synced.delete(s); }
+  }
+  // Places to get behind: spots along the edges of everything solid, and which way the shelter lies
+  findCover() {
+    this.covers = []; for (const s of this.solids) {
+      const y = this.y(s.x, s.z), h = s.y1 - y; if (h < .7 || s.y0 - y > .5 || Math.max(s.hx, s.hz) < .17) continue; const c = Math.cos(s.ry), n = Math.sin(s.ry);
+      for (const [a, b, L] of [[0, 1, s.hx], [0, -1, s.hx], [1, 0, s.hz], [-1, 0, s.hz]]) { const k = L < .7 ? [0] : L < 1.7 ? [-L * .55, L * .55] : [-L + .35, 0, L - .35]; for (const u of k) {
+        const lx = a * (s.hx + .52) + (a ? 0 : u), lz = b * (s.hz + .52) + (b ? 0 : u), x = s.x + lx * c + lz * n, z = s.z - lx * n + lz * c; if (!this.free(x, z)) continue;
+        this.covers.push({ x, z, nx: -(a * c + b * n), nz: -(-a * n + b * c), low: h < 1.5, end: L < .7 || Math.abs(u) > .3 });
+      } }
+    }
   }
   // y is the bottom of the box
   box(mat, x, y, z, w, h, d, o = {}) {
@@ -68,7 +88,7 @@ export class GameMap {
   solid(x, y, z, w, h, d, surf = 'metal', ry = 0) { this.box(null, x, y, z, w, h, d, { surf, ry }); }
 
   wall(axis, c, a, b, ops = [], outer = 0) {
-    const T = .22, H = B.h, ext = outer ? T / 2 : 0, seg = (u0, u1, y0, y1) => {
+    const T = .22, H = this.H || B.h, ext = outer ? T / 2 : 0, seg = (u0, u1, y0, y1) => {
       if (u1 - u0 < .01 || y1 - y0 < .01) return; const mid = (u0 + u1) / 2, len = u1 - u0, x = axis === 'x' ? mid : c, z = axis === 'x' ? c : mid, w = axis === 'x' ? len : T, d = axis === 'x' ? T : len;
       if (outer) { const o = outer * T / 4; for (const [m, s] of [['brick', o], ['plaster', -o]]) this.box(m, axis === 'x' ? x : x + s, y0, axis === 'x' ? z + s : z, axis === 'x' ? w : T / 2, y1 - y0, axis === 'x' ? T / 2 : d, { ghost: true }); this.box(null, x, y0, z, w, y1 - y0, d); } else this.box('plaster', x, y0, z, w, y1 - y0, d);
     };
@@ -162,7 +182,6 @@ export class GameMap {
     this.prop('table', -6.5, .37, .2, 1.5); this.prop('chair', -3.6, .48, 3, .8); this.prop('chair', -3.6, .48, 1.9, -1.6);
 
     // Fluorescent tubes
-    this.lamps = [];
     for (const [x, z, on] of [[-9, -2.75, 1], [0, -2.75, 0], [9, -2.75, 1], [0, 1.4, 1], [-12.5, -10, 1], [-6, -9.5, 1], [6, -11, 1], [12, -10, 1], [-10, 1.4, 1], [10, 1.4, 1]]) {
       k.box(1.3, .06, .16, '#dcdacd', x, 3.33, z); const t = new THREE.Mesh(new THREE.BoxGeometry(1.2, .03, .08), on ? this.M.glow : this.M.metal); t.position.set(x, 3.285, z); this.scene.add(t);
       if (on) { const l = new THREE.PointLight('#dff2e2', 15, 11, 1.7); l.position.set(x, 3, z); this.scene.add(l); this.lamps.push({ l, t, base: 15, flick: x === -6 || x === 9 && z < 0 }); }
@@ -222,20 +241,20 @@ export class GameMap {
 
   // ---- navigation: a 0.4 m grid with A* and string pulling ----
   nav() {
-    const C = this.C = .4, x0 = this.nx0 = -32, z0 = this.nz0 = -22, w = this.nw = 160, h = this.nh = 135, g = this.grid = new Uint8Array(w * h), pad = .3;
-    for (const s of this.solids) { if (s.y1 < .35 || s.y0 > 1.7) continue; const c = Math.cos(s.ry), n = Math.sin(s.ry), R = Math.hypot(s.hx, s.hz) + pad; for (let j = Math.max(0, ((s.z - R - z0) / C) | 0); j <= Math.min(h - 1, (s.z + R - z0) / C); j++) for (let i = Math.max(0, ((s.x - R - x0) / C) | 0); i <= Math.min(w - 1, (s.x + R - x0) / C); i++) { const dx = x0 + (i + .5) * C - s.x, dz = z0 + (j + .5) * C - s.z, u = Math.abs(dx * c - dz * n), v = Math.abs(dx * n + dz * c); if (u < s.hx + pad && v < s.hz + pad) g[j * w + i] = 1; } }
+    const C = this.C, x0 = this.nx0, z0 = this.nz0, w = this.nw, h = this.nh, g = this.grid = new Uint8Array(w * h), pad = .3;
+    for (const s of this.solids) { const y = this.y(s.x, s.z); if (s.y1 - y < .35 || s.y0 - y > 1.7) continue; const c = Math.cos(s.ry), n = Math.sin(s.ry), R = Math.hypot(s.hx, s.hz) + pad; for (let j = Math.max(0, ((s.z - R - z0) / C) | 0); j <= Math.min(h - 1, (s.z + R - z0) / C); j++) for (let i = Math.max(0, ((s.x - R - x0) / C) | 0); i <= Math.min(w - 1, (s.x + R - x0) / C); i++) { const dx = x0 + (i + .5) * C - s.x, dz = z0 + (j + .5) * C - s.z, u = Math.abs(dx * c - dz * n), v = Math.abs(dx * n + dz * c); if (u < s.hx + pad && v < s.hz + pad) g[j * w + i] = 1; } }
   }
   cell(x, z) { return [clamp(((x - this.nx0) / this.C) | 0, 0, this.nw - 1), clamp(((z - this.nz0) / this.C) | 0, 0, this.nh - 1)]; }
   free(x, z) { const [i, j] = this.cell(x, z); return !this.grid[j * this.nw + i]; }
   nearestFree(x, z) { let [i, j] = this.cell(x, z); for (let r = 0; r < 14; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const p = i + a, q = j + b; if (p >= 0 && q >= 0 && p < this.nw && q < this.nh && !this.grid[q * this.nw + p]) return [p, q]; } return [i, j]; }
   clear(ax, az, bx, bz) { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / (this.C * .5)); for (let i = 1; i < n; i++) if (!this.free(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; }
   path(ax, az, bx, bz) {
-    const w = this.nw, h = this.nh, g = this.grid, [si, sj] = this.nearestFree(ax, az), [ei, ej] = this.nearestFree(bx, bz), S = sj * w + si, E = ej * w + ei, cost = new Float32Array(w * h).fill(1e9), from = new Int32Array(w * h).fill(-1), heap = [[0, S]]; cost[S] = 0;
-    const H = n => Math.hypot(n % w - ei, ((n / w) | 0) - ej); let guard = 0;
+    const w = this.nw, h = this.nh, g = this.grid, [si, sj] = this.nearestFree(ax, az), [ei, ej] = this.nearestFree(bx, bz), S = sj * w + si, E = ej * w + ei, cost = (this._cost ||= new Float32Array(w * h)).fill(1e9), from = (this._from ||= new Int32Array(w * h)).fill(-1), heap = [[0, S]], greed = w > 200 ? 1.25 : 1; cost[S] = 0;
+    const H = n => Math.hypot(n % w - ei, ((n / w) | 0) - ej) * greed; let guard = 0;
     const push = e => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const t = heap[0], e = heap.pop(); if (heap.length) { heap[0] = e; let i = 0; for (;;) { let l = i * 2 + 1; if (l >= heap.length) break; if (l + 1 < heap.length && heap[l + 1][0] < heap[l][0]) l++; if (heap[i][0] <= heap[l][0]) break; [heap[i], heap[l]] = [heap[l], heap[i]]; i = l; } } return t; };
-    while (heap.length && guard++ < 30000) { const [, n] = pop(); if (n === E) break; const x = n % w, y = (n / w) | 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { if (!a && !b) continue; const p = x + a, q = y + b; if (p < 0 || q < 0 || p >= w || q >= h) continue; const m = q * w + p; if (g[m] || (a && b && (g[y * w + p] || g[q * w + x]))) continue; const c = cost[n] + (a && b ? 1.414 : 1); if (c < cost[m] - 1e-4) { cost[m] = c; from[m] = n; push([c + H(m), m]); } } }
+    while (heap.length && guard++ < 60000) { const [, n] = pop(); if (n === E) break; const x = n % w, y = (n / w) | 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { if (!a && !b) continue; const p = x + a, q = y + b; if (p < 0 || q < 0 || p >= w || q >= h) continue; const m = q * w + p; if (g[m] || (a && b && (g[y * w + p] || g[q * w + x]))) continue; const c = cost[n] + (a && b ? 1.414 : 1); if (c < cost[m] - 1e-4) { cost[m] = c; from[m] = n; push([c + H(m), m]); } } }
     if (from[E] < 0 && E !== S) return null; const raw = []; for (let n = E; n >= 0; n = from[n]) { raw.push([this.nx0 + (n % w + .5) * this.C, this.nz0 + (((n / w) | 0) + .5) * this.C]); if (n === S) break; } raw.reverse();
-    const out = [raw[0]]; let i = 0; while (i < raw.length - 1) { let j = Math.min(raw.length - 1, i + 40); while (j > i + 1 && !this.clear(...raw[i], ...raw[j])) j--; out.push(raw[j]); i = j; } return out;
+    const out = [raw[0]]; let i = 0; while (i < raw.length - 1) { let j = Math.min(raw.length - 1, i + 48); while (j > i + 1 && !this.clear(...raw[i], ...raw[j])) j--; out.push(raw[j]); i = j; } return out;
   }
   frame(dt, t) { for (const l of this.lamps) if (l.flick) { const on = Math.sin(t * 13 + l.base) + Math.sin(t * 7.3) > -1.25 || Math.random() < .3; l.l.intensity = on ? l.base : .6; l.t.visible = on; } }
 }

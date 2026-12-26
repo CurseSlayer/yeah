@@ -5,7 +5,8 @@ import * as THREE from 'three';
 export { RAPIER };
 export const DT = 1 / 120;
 export const STATIC = 1, PROP = 2, HULL = 4, SMALL = 8;
-export const charBit = i => 1 << (8 + i);
+// Sixteen collision bits: four for the world and twelve for people
+export const MAXC = 12, CHARS = 0xfff0, charBit = i => 1 << (i < 8 ? 8 + i : i - 4);
 export const grp = (member, filter) => ((((member & 0xffff) << 16) | (filter & 0xffff)) >>> 0);
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const Q = () => new THREE.Quaternion();
@@ -28,12 +29,12 @@ export class Phys {
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   }
 
-  tag(collider, meta) { this.meta.set(collider.handle, meta); return collider; }
+  tag(collider, meta) { this.meta.set(collider.handle, meta); this.rec?.push(collider); return collider; }
 
-  staticBox(x, y, z, hx, hy, hz, meta, ry = 0) {
+  staticBox(x, y, z, hx, hy, hz, meta, ry = 0, tilt) {
     const d = RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
       .setCollisionGroups(grp(STATIC, 0xffff)).setFriction(.8).setRestitution(.15);
-    if (ry) d.setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) });
+    if (tilt) d.setRotation(tilt); else if (ry) d.setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) });
     return this.tag(this.world.createCollider(d), { kind: 'static', surf: 'concrete', ...meta });
   }
 
@@ -60,6 +61,13 @@ export class Phys {
   }
 
   snap(body) { const s = body.syncEntry; if (s) { s.p0.copy(body.translation()); s.p1.copy(s.p0); s.q0.copy(body.rotation()); s.q1.copy(s.q0); } }
+
+  // Take a body out of the world or put it back. Rapier's own setEnabled(false) can leave a body's old contacts alive,
+  // and those then push some unrelated body about. A fixed body with its colliders off has no part in the solver.
+  enable(body, on) {
+    for (let i = 0; i < body.numColliders(); i++) body.collider(i).setEnabled(on);
+    body.setBodyType(on ? RAPIER.RigidBodyType.Dynamic : RAPIER.RigidBodyType.Fixed, on);
+  }
 
   removeBody(body) {
     if (body.syncEntry) this.synced.delete(body.syncEntry);

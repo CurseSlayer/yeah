@@ -5,7 +5,7 @@ import { VESTS, HELMS } from './armor.js';
 const $ = id => document.getElementById(id);
 
 export class HUD {
-  constructor(game) { this.game = game; this.flash = 0; this.el = {}; for (const i of ['hud', 'handL', 'handR', 'prompt', 'toast', 'feed', 'clock', 'score', 'netline', 'goal', 'hurt', 'dead', 'blood', 'mark', 'eyelid', 'big', 'feel', 'ails']) this.el[i] = $(i); this.zones = Object.fromEntries(Object.keys(ZONE_HP).map(z => [z, $('z-' + z)])); this.c = {}; }
+  constructor(game) { this.game = game; this.flash = 0; this.el = {}; for (const i of ['hud', 'handL', 'handR', 'prompt', 'toast', 'feed', 'clock', 'score', 'flags', 'netline', 'goal', 'hurt', 'dead', 'blood', 'mark', 'eyelid', 'big', 'feel', 'ails']) this.el[i] = $(i); this.zones = Object.fromEntries(Object.keys(ZONE_HP).map(z => [z, $('z-' + z)])); this.c = {}; }
   set(k, v) { if (this.c[k] === v) return; this.c[k] = v; this.el[k].textContent = v; }
   toast(t, s = 2.6) { this.set('toast', t); this.el.toast.classList.add('on'); this.tt = s; }
   announce(t, s = 3) { this.set('big', t); this.el.big.classList.add('on'); this.bt = s; }

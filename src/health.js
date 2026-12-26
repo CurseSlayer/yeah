@@ -79,7 +79,7 @@ export class Health {
 
   tick(dt) {
     const c = this.c, o = this.organs, run = c.sprintV || 0; let out = 0, sore = 0;
-    for (const w of c.wounds) if (!w.done) { const z = limbOf(w.part); w.flow = z && this.tq[z] ? 0 : w.rate * (.35 + .65 * this.press); out += w.flow; sore += .035 + Math.min(.1, w.rate * .05); if (!w.art) w.rate *= 1 - dt * (w.rate < .3 ? .03 : .008); }
+    for (const w of c.wounds) if (!w.done) { const z = limbOf(w.part); w.flow = z && this.tq[z] ? 0 : w.rate * (.35 + .65 * this.press) * (w.held ? .5 : 1); out += w.flow; sore += .035 + Math.min(.1, w.rate * .05); if (!w.art) w.rate *= 1 - dt * (w.rate < .3 ? .03 : .008); }
     for (const z of ['armR', 'armL', 'legR', 'legL']) if (c.hp[z] <= 0) sore += .2; else if (this.splint[z]) sore += .06;
     this.inner *= 1 - dt * .006; const inside = this.inner * (.3 + .7 * this.press) * .42; this.out = out; this.rate = out + inside;
     this.blood = clamp(this.blood - this.rate * dt / clamp(c.bulk, .75, 1.35), 4, 100); // big people have more to lose

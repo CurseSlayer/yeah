@@ -1,12 +1,13 @@
 // Everything a hand can hold: guns, magazines, shells, balls, grenades.
 import * as THREE from 'three';
-import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, charBit, rand } from './physics.js';
+import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, charBit, rand, clamp } from './physics.js';
 import { Kit } from './mesh.js';
 import { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT } from './guns.js';
 import { propShape, JUNK } from './props.js';
 import { MED } from './health.js';
 import { fit, dress, clean, code, bare } from './attach.js';
 import { ARMOR, vestKit, helmKit } from './armor.js';
+import { glass } from './optics.js';
 export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
 
 const WORN = '#4b4d50', BRASS = '#b58a3c', OLIVE = '#3f4630';
@@ -88,7 +89,7 @@ export class Item {
   // Bolt parts on or take them off: new numbers, new model
   refit(att) {
     const type = this.type; this.att = clean(type, att); this.code = code(this.att); const d = this.def = fit(type, this.att); this.name = d.name; for (const m of [this.gunMesh, this.boltMesh, this.magMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
-    const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }, k = new Kit(); d.build(k); dress(k, d); this.gunMesh = mesh(k.geo()); const b = new Kit(); d.boltMesh(b); this.boltMesh = mesh(b.geo()); this.boltMesh.position.copy(d.bolt); if (d.mag) { this.magMesh = mesh(magGeo(d)); this.magMesh.position.copy(d.magAt); } if (this.mag > d.cap) this.mag = d.cap; if (!d.laser && this.ray) this.ray.visible = this.spot.visible = false;
+    const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }, k = new Kit(); d.build(k); dress(k, d); this.gunMesh = mesh(k.geo()); const b = new Kit(); d.boltMesh(b); this.boltMesh = mesh(b.geo()); this.boltMesh.position.copy(d.bolt); if (d.mag) { this.magMesh = mesh(magGeo(d)); this.magMesh.position.copy(d.magAt); } if (this.mag > d.cap) this.mag = d.cap; if (this.lens) { this.group.remove(this.lens); this.lens.geometry.dispose(); this.lens.material.dispose(); } this.lens = glass(d); if (this.lens) this.group.add(this.lens); if (!d.laser && this.ray) this.ray.visible = this.spot.visible = false;
   }
   get big() { return this.kind === 'ball' || this.kind === 'junk'; }
 
@@ -164,16 +165,23 @@ export class Ballistics {
       down.copy(b.d).multiplyScalar(b.s); down.y -= 9.8 * dt; b.s = down.length(); b.d.copy(down).divideScalar(b.s);
       let left = b.s * dt, guard = 0, excl = null;
       while (left > 0 && guard++ < 5 && b.life > 0) {
-        const h = phys.cast(b.p, b.d, left, b.mask, excl);
+        const h = phys.cast(b.p, b.d, left, b.mask, excl); this.whizz(b, h ? h.t : left);
         if (!h) { b.p.addScaledVector(b.d, left); break; }
         b.p.addScaledVector(b.d, h.t); left -= h.t; excl = h.collider;
         this.impact(b, h, fx);
         b.p.addScaledVector(b.d, .004);
       }
-      if (b.life <= 0 || b.p.y < -2) this.list.splice(i, 1);
+      if (b.life <= 0 || b.p.y < -14) this.list.splice(i, 1);
     }
   }
 
+  // Everybody a round passes close to hears it crack, ducks, and thinks again
+  whizz(b, len) {
+    this.game.drones.shot(b, len); if (b.born < .012 && len < 3) return; for (const c of this.game.chars) {
+      if (c === b.owner || !c.alive || (b.near ||= new Set()).has(c)) continue; const e = c.eye, t = clamp((e.x - b.p.x) * b.d.x + (e.y - b.p.y) * b.d.y + (e.z - b.p.z) * b.d.z, 0, len), dx = b.p.x + b.d.x * t - e.x, dy = b.p.y + b.d.y * t - e.y, dz = b.p.z + b.d.z * t - e.z, d = Math.hypot(dx, dy, dz); if (d > 2.6) continue;
+      b.near.add(c); c.pressed(1 - d / 2.6, b, dx, dz); if (c.isPlayer && d < 2.2) this.game.audio.at('snap', { x: e.x + dx, y: e.y + dy, z: e.z + dz }, (b.def.pellets ? .3 : .85) * (b.s > 330 ? 1 : .5));
+    }
+  }
   impact(b, h, fx) {
     const m = h.meta, game = this.game;
     if (b.ghost && (m.kind === 'limb' || m.kind === 'glass')) { if (m.kind === 'limb') b.life = 0; return; } // somebody else's bullet: their game decides what it hit

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics sandbox and shooter that runs in the browser. Spawn props, people armour and 31 invented guns with attachments from a menu, choose your height and weight, and treat wounds organ by organ. Faces show pain and fear, and armour wears out. Each mouse button works one hand. Sandbox, homicide, raid and hostage modes, against bots or online with friends using a game code, in a low-poly 1990s factory with green and yellow light.">
+<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser. Fight 6 against 6 over a wide battlefield with flags and a drone you fly yourself, or play raid, hostage, homicide and sandbox modes, against bots or online with friends using a game code. Has 31 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover, flank and surrender. Each mouse button works one hand.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,9 +15,9 @@
 
 <div id="hud" hidden>
   <div id="hurt"></div><div id="eyelid"></div><i id="mark"></i>
-  <div id="top"><b id="score"></b><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
+  <div id="top"><b id="score"></b><span id="flags" hidden><i>A</i><i>B</i><i>C</i></span><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
   <div id="feed" aria-live="polite"></div>
-  <p id="big"></p><p id="feel"></p><p id="ails"></p><p id="toast"></p><p id="prompt"></p>
+  <div id="fpv" hidden><b></b><i></i><span>LMB drop a grenade, RMB mark people, wheel zoom, E call it back, J your own eyes</span></div><p id="big"></p><p id="feel"></p><p id="ails"></p><p id="toast"></p><p id="prompt"></p>
   <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
   <div id="hands"><div id="handL" class="hand"><b></b><span></span></div>
     <div id="body"><svg viewBox="0 0 60 120" aria-label="Body condition"><g>
@@ -62,11 +62,12 @@
       <section data-page="play">
         <fieldset class="modes"><legend>What to play</legend>
           <label><input type="radio" name="mode" value="yard" checked><b>Sandbox</b><span>Hold <kbd>Q</kbd> and make anything: props, people, every weapon. No rules</span></label>
+          <label><input type="radio" name="mode" value="battle"><b>Battlefield</b><span>Six against six over trenches, a ruined village, a wood and a farm. Hold the flags, wear them down</span></label>
           <label><input type="radio" name="mode" value="homicide"><b>Homicide</b><span>Eight strangers. One is a murderer, one has a gun, and nobody knows who</span></label>
           <label><input type="radio" name="mode" value="raid"><b>Raid</b><span>Four against four, first to three rounds</span></label>
           <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
         </fieldset>
-        <div class="grid"><label>Side in raids<select name="side"><option value="0">Response group</option><option value="1">Crew</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
+        <div class="grid"><label>Your side<select name="side"><option value="0">Response group, or the army</option><option value="1">Crew, or the militia</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
         <div class="go"><button id="start">Start</button><button type="button" id="host">Host for friends</button></div>
       </section>
       <section data-page="online" hidden><h2>Join a game</h2><p>A friend picks "Host for friends" and gets a five-letter code. Up to eight can play.</p>
@@ -93,7 +94,13 @@
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Long gun, pistol, blade, grenade</dd>
       <dt><kbd>X</kbd><kbd>N</kbd></dt><dd>Swap hands, drop</dd>
       <dt><kbd>B</kbd><kbd>L</kbd></dt><dd>Single or automatic, laser and torch on or off</dd>
-      <dt><kbd>Wheel</kbd></dt><dd>Stretch a reaching arm</dd>
+      <dt><kbd>Wheel</kbd></dt><dd>Stretch a reaching arm, or turn the power of the 3-9x scope</dd>
+      <dt><kbd>Shift</kbd></dt><dd>While aiming: hold your breath for a few steady seconds</dd>
+      </dl><h2>Drone</h2><dl>
+      <dt><kbd>J</kbd></dt><dd>Send it up, or go between its camera and your own eyes. Your body stays where it is</dd>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Fly, <kbd>Space</kbd> up, <kbd>C</kbd> down, <kbd>Shift</kbd> faster</dd>
+      <dt><kbd>LMB</kbd><kbd>RMB</kbd></dt><dd>Drop a grenade, mark the people in view for your side</dd>
+      <dt><kbd>E</kbd></dt><dd>Call it back to you</dd>
       </dl><h2>Sandbox</h2><dl>
       <dt><kbd>Q</kbd></dt><dd>Spawn menu, hold or tap</dd>
       <dt><kbd>Z</kbd></dt><dd>Undo the last thing you made</dd>

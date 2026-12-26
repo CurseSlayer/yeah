@@ -5,6 +5,7 @@ const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pis
 
 // name: [how many takes, volume]. The file for take 2 of rifle is sounds/rifle-2.mp3
 export const CLIPS = {
+  drone: [1, .5],
   rifle: [4, 0.95], lmg: [3, 1], carbine: [3, 0.95], heavy: [3, 1.15], pistol: [4, 0.8], magnum: [2, 1.05], boom: [2, 1.8], dry: [2, 0.5], magout: [2, 0.55],
   magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
   doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
@@ -34,6 +35,12 @@ export class Audio {
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * rand(.96, 1.04); g.gain.value = CLIPS[name][1]; s.connect(g).connect(o); s.start(t, l[i].lead); return true;
   }
   // How clearly the listener still hears: 1 is normal, 0 is nearly unconscious
+  // A drone's motors: one steady voice for each, moved about instead of played again
+  hum(key, gain, rate = 1) {
+    const L = this.hums ||= new Map(); let h = L.get(key); if (!gain) { if (h) { h.g.gain.setTargetAtTime(0, this.ctx.currentTime, .06); setTimeout(() => { for (const o of h.o) o.stop(); h.pan.disconnect(); }, 400); L.delete(key); } return; } if (!this.on || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime;
+    if (!h) { const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(), o = []; g.gain.value = 0; lp.type = 'lowpass'; lp.connect(g).connect(pan).connect(this.master); const clip = this.clips?.drone?.[0]; if (clip) { const s = c.createBufferSource(); s.buffer = clip; s.loop = true; s.loopStart = clip.lead + .05; s.loopEnd = s.loopStart + 2.4; const k = c.createGain(); k.gain.value = CLIPS.drone[1]; s.connect(k).connect(lp); s.start(t, clip.lead); o.push(s); } else for (const [f, a] of [[176, .1], [183, .09], [362, .06], [741, .03]]) { const s = c.createOscillator(), k = c.createGain(); s.type = 'sawtooth'; s.frequency.value = f; k.gain.value = a; s.connect(k).connect(lp); s.start(); s.f0 = f; o.push(s); } L.set(key, h = { g, pan, lp, o }); }
+    const p = key.p, dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, p.y - this.pos.y, dz); h.g.gain.setTargetAtTime(gain * .5 / (1 + d * .16), t, .08); h.lp.frequency.setTargetAtTime(clamp(9000 / (1 + d * .08), 500, 9000), t, .1); h.pan.pan.setTargetAtTime(clamp((dx * this.right.x + dz * this.right.z) / (d + 1) * .85, -1, 1), t, .06); for (const s of h.o) if (s.f0) s.frequency.setTargetAtTime(s.f0 * rate, t, .08); else s.playbackRate.setTargetAtTime(rate, t, .08);
+  }
   muffle(k) { if (this.ear) this.ear.frequency.setTargetAtTime(260 * Math.pow(77, clamp(k, 0, 1)), this.ctx.currentTime, .15); }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   listen(p, r) { this.pos = p; this.right = r; }
@@ -67,13 +74,14 @@ export class Audio {
       case 'cloth': case 'pickup': N(t, .13, 1500 * r, .7, .28); if (n === 'pickup') N(t + .05, .03, 2700, 5, .4); break; case 'tape': N(t, .3, 3200, 1.5, .4, 'bandpass', 5000); break; case 'whoosh': N(t, .22, 500, 1.1, .6, 'bandpass', 1500); break; case 'pin': T(t, .1, 5200, 4600, .2); N(t, .02, 4200, 5, .5); break;
       case 'whistle': for (const k of [0, .24]) { T(t + k, .2, 2350, 2300, .25, 'triangle'); N(t + k, .2, 2350, 20, .8); } break; case 'goal': [523, 659, 784, 1047].forEach((f, i) => T(t + i * .09, .3, f, f, .16, 'triangle')); break; case 'ui': N(t, .03, 2300, 3, .5); break; case 'stamp': T(t, .12, 120, 40, 1.2); N(t, .09, 900, 1, 1, 'lowpass'); break;
       case 'heart': T(t, .13, 62, 34, 1.3); T(t + .17, .11, 54, 30, .8); break; case 'hum': T(t, .16, 190 * r, 230, .12, 'triangle'); break; case 'freeze': T(t, .18, 900, 1500, .2, 'triangle'); T(t + .06, .14, 1300, 1900, .12); break; case 'hiss': N(t, .7, 3800, .8, .5, 'highpass'); break;
+      case 'snap': N(t, .012, 6500 * r, .6, 1.9, 'highpass'); N(t + .004, .09, 3400 * r, .8, .5, 'bandpass', 900); N(t + .03, .2, 1500, .6, .16, 'bandpass', 500); break; case 'buzz': N(t, .1, 900, 2, .2); break;
       case 'voice': this.speak(o, t, opt); break; default: if (LOUD.has(n)) shot(150, 3200, .2, 1); break;
     }
   }
   // Mumbled formant voices: enough to read as a shout, a grunt or a last word
   speak(o, t, { kind, pitch = 1 }) {
     const c = this.ctx, F = { a: [800, 1200], o: [480, 850], e: [520, 1850], u: [330, 780] };
-    const pat = { pain: [['a', .2, 1.35, .9]], death: [['a', .28, 1.3, .9], ['o', .5, .95, .45]], shout: [['e', .1, 1.15, 1], ['a', .13, 1.3, 1], ['o', .2, 1.05, .85]], contact: [['o', .09, 1.2, 1], ['e', .16, 1.35, .9]], yield: [['o', .13, 1.4, 1.2], ['e', .13, 1.3, 1.1], ['a', .2, 1.15, .8]], calm: [['u', .12, 1, .95], ['e', .12, 1.05, .95], ['a', .2, .95, .8]] }[kind] || [['a', .2, 1, .9]];
+    const pat = { pain: [['a', .2, 1.35, .9]], death: [['a', .28, 1.3, .9], ['o', .5, .95, .45]], shout: [['e', .1, 1.15, 1], ['a', .13, 1.3, 1], ['o', .2, 1.05, .85]], contact: [['o', .09, 1.2, 1], ['e', .16, 1.35, .9]], move: [['a', .1, 1.2, 1.1], ['o', .18, 1.3, 1]], back: [['a', .12, 1.35, 1.2], ['a', .22, 1.2, .9]], nade: [['e', .1, 1.4, 1.3], ['a', .1, 1.4, 1.2], ['a', .26, 1.45, 1]], yield: [['o', .13, 1.4, 1.2], ['e', .13, 1.3, 1.1], ['a', .2, 1.15, .8]], calm: [['u', .12, 1, .95], ['e', .12, 1.05, .95], ['a', .2, .95, .8]] }[kind] || [['a', .2, 1, .9]];
     for (const [v, d, p0, p1] of pat) {
       const s = c.createOscillator(), g = c.createGain(); s.type = 'sawtooth'; s.frequency.setValueAtTime(128 * pitch * p0, t); s.frequency.linearRampToValueAtTime(128 * pitch * p1, t + d); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(1, t + .02); g.gain.setValueAtTime(1, t + d * .6); g.gain.linearRampToValueAtTime(.001, t + d);
       F[v].forEach((f, i) => { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f * (.9 + pitch * .1); b.Q.value = 7; const k = c.createGain(); k.gain.value = i ? .6 : 1.2; s.connect(b).connect(k).connect(g); }); g.connect(o); s.start(t); s.stop(t + d + .02); this.noise(o, t, d, 2400, .7, .07); t += d * .92;
