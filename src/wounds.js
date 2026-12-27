@@ -7,7 +7,7 @@ import { dice } from './charmesh.js';
 const _a = V(), _b = V(), _c = V(), _p = V(), _n = V(), _r = V(), _q = Q(), Z = V(0, 0, 1), ray = new THREE.Ray();
 // Where a line first meets the skin of a part, in that part's own space
 export function skin(geo, from, dir) {
-  const p = geo.attributes.position, ix = geo.index.array; ray.origin.copy(from); ray.direction.copy(dir); let best = null, bt = 9; for (let i = 0; i < ix.length; i += 3) { _a.fromBufferAttribute(p, ix[i]); if (_c.subVectors(_a, from).addScaledVector(dir, -_c.dot(dir)).lengthSq() > .02) continue; _b.fromBufferAttribute(p, ix[i + 1]); _c.fromBufferAttribute(p, ix[i + 2]); if (!ray.intersectTriangle(_a, _b, _c, true, _p)) continue; const t = _p.distanceTo(from); if (t < bt) { bt = t; best = _p.clone(); } } return best;
+  const p = geo.attributes.position, ix = (geo.full || geo.index).array; ray.origin.copy(from); ray.direction.copy(dir); let best = null, bt = 9; for (let i = 0; i < ix.length; i += 3) { _a.fromBufferAttribute(p, ix[i]); if (_c.subVectors(_a, from).addScaledVector(dir, -_c.dot(dir)).lengthSq() > .02) continue; _b.fromBufferAttribute(p, ix[i + 1]); _c.fromBufferAttribute(p, ix[i + 2]); if (!ray.intersectTriangle(_a, _b, _c, true, _p)) continue; const t = _p.distanceTo(from); if (t < bt) { bt = t; best = _p.clone(); } } return best;
 }
 const CORE = [.028, .002, .002], RIM = [.19, .012, .012], BRUISE = [.075, .022, .055], SOOT = [.012, .011, .01];
 // Push the surface in (or, with a negative depth, out) around p. Returns how many corners moved

@@ -16,7 +16,7 @@ export const SHELVES = {
   Rifles: guns(LONG), Pistols: guns(SIDE), Attachments: parts, Armour: Object.entries(ARMOR).map(([k, a]) => ['armor', k, a.name, `${a.does}. Takes ${a.hits} hits, weighs ${a.kg} kg. Pick it up to wear it`]), 'Tools and blades': [...guns(['beam']), ...guns(HAND)],
   People: Object.entries(NPCS).map(([k, n]) => ['npc', k, n, { dummy: 'Stands there and takes it', enemy: 'Armed, and after you', friend: 'Armed, and on your side', civilian: 'Unarmed bystander', heavy: 'Two metres of plate and a big gun', big: 'Tall and heavy: hard to knock over', small: 'Short and light: flies further', corpse: 'Already dead' }[k]]),
   Medical: MED_KEYS.map(k => ['med', k, MED[k].name, MED[k].does]),
-  'Balls and bangs': [...Object.entries(BALLS).map(([k, b]) => ['ball', k, b.name[0].toUpperCase() + b.name.slice(1), 'Kick, throw or dunk it']), ['nade', 'frag', 'Frag grenade', 'Throw it and get away'], ['junk', 'fuel', 'Fuel barrel', 'Shoot it from far off']],
+  'Balls and bangs': [...Object.entries(BALLS).map(([k, b]) => ['ball', k, b.name[0].toUpperCase() + b.name.slice(1), 'Kick, throw or dunk it']), ['nade', 'frag', 'Frag grenade', 'Throw it and get away'], ['nade', 'smoke', 'Smoke grenade', 'Nobody sees through it, you included'], ['junk', 'fuel', 'Fuel barrel', 'Shoot it from far off']],
 };
 const LIFT = { crate: .33, barrel: .46, fuel: .46, chair: .46, table: .38, sofa: .36, fridge: .82, ramp: .42, slab: .27, bath: .32 };
 

@@ -1,11 +1,11 @@
 // Recorded sounds from sounds/ (all public domain, see sounds/CREDITS.md). What has no recording, or has not loaded yet, is synthesised.
 import { rand, clamp } from './physics.js';
 
-const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom', 'battle', 'bullpup', 'light', 'autoshot', 'big', 'lever', 'drum', 'handcannon', 'tiny', 'supr', 'thump']);
+const LOUD = new Set(['rifle', 'carbine', 'heavy', 'lmg', 'smg', 'shotgun', 'pistol', 'magnum', 'boom', 'battle', 'bullpup', 'light', 'autoshot', 'big', 'lever', 'drum', 'handcannon', 'tiny', 'supr', 'thump', 'rocket', 'mortar', 'far', 'incoming']);
 
 // name: [how many takes, volume]. The file for take 2 of rifle is sounds/rifle-2.mp3
 export const CLIPS = {
-  drone: [1, .5],
+  drone: [1, .5], engine: [1, .9], rain: [1, .5], rocket: [1, 1], mortar: [2, 1.2], crash: [2, 1], cardoor: [1, .7], lighter: [1, .8], hiss: [1, .6], far: [1, 1],
   rifle: [4, 0.95], lmg: [3, 1], carbine: [3, 0.95], heavy: [3, 1.15], pistol: [4, 0.8], magnum: [2, 1.05], boom: [2, 1.8], dry: [2, 0.5], magout: [2, 0.55],
   magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
   doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
@@ -38,8 +38,13 @@ export class Audio {
   // A drone's motors: one steady voice for each, moved about instead of played again
   hum(key, gain, rate = 1) {
     const L = this.hums ||= new Map(); let h = L.get(key); if (!gain) { if (h) { h.g.gain.setTargetAtTime(0, this.ctx.currentTime, .06); setTimeout(() => { for (const o of h.o) o.stop(); h.pan.disconnect(); }, 400); L.delete(key); } return; } if (!this.on || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime;
-    if (!h) { const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(), o = []; g.gain.value = 0; lp.type = 'lowpass'; lp.connect(g).connect(pan).connect(this.master); const clip = this.clips?.drone?.[0]; if (clip) { const s = c.createBufferSource(); s.buffer = clip; s.loop = true; s.loopStart = clip.lead + .05; s.loopEnd = s.loopStart + 2.4; const k = c.createGain(); k.gain.value = CLIPS.drone[1]; s.connect(k).connect(lp); s.start(t, clip.lead); o.push(s); } else for (const [f, a] of [[176, .1], [183, .09], [362, .06], [741, .03]]) { const s = c.createOscillator(), k = c.createGain(); s.type = 'sawtooth'; s.frequency.value = f; k.gain.value = a; s.connect(k).connect(lp); s.start(); s.f0 = f; o.push(s); } L.set(key, h = { g, pan, lp, o }); }
+    if (!h) { const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(), o = []; g.gain.value = 0; lp.type = 'lowpass'; lp.connect(g).connect(pan).connect(this.master); const nm = key.engine ? 'engine' : 'drone', clip = this.clips?.[nm]?.[0]; if (clip) { const s = c.createBufferSource(); s.buffer = clip; s.loop = true; s.loopStart = clip.lead + .05; s.loopEnd = s.loopStart + (key.engine ? 4.6 : 2.4); const k = c.createGain(); k.gain.value = CLIPS[nm][1]; s.connect(k).connect(lp); s.start(t, clip.lead); o.push(s); } else for (const [f, a] of key.engine ? [[42, .16], [63, .1], [85, .08], [128, .03]] : [[176, .1], [183, .09], [362, .06], [741, .03]]) { const s = c.createOscillator(), k = c.createGain(); s.type = 'sawtooth'; s.frequency.value = f; k.gain.value = a; s.connect(k).connect(lp); s.start(); s.f0 = f; o.push(s); } L.set(key, h = { g, pan, lp, o }); }
     const p = key.p, dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, p.y - this.pos.y, dz); h.g.gain.setTargetAtTime(gain * .5 / (1 + d * .16), t, .08); h.lp.frequency.setTargetAtTime(clamp(9000 / (1 + d * .08), 500, 9000), t, .1); h.pan.pan.setTargetAtTime(clamp((dx * this.right.x + dz * this.right.z) / (d + 1) * .85, -1, 1), t, .06); for (const s of h.o) if (s.f0) s.frequency.setTargetAtTime(s.f0 * rate, t, .08); else s.playbackRate.setTargetAtTime(rate, t, .08);
+  }
+  // Rain on everything around: a bed under all else, duller under a roof
+  rain(level, roof = 0) {
+    if (!this.on || !level && !this.bed) return; const c = this.ctx, clip = this.clips?.rain?.[0]; if (!this.bed && clip) { const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = clip; s.loop = true; s.loopStart = .1; s.loopEnd = clip.duration - .15; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(this.master); s.start(0, .1); this.bed = { g, f }; }
+    if (this.bed) { this.bed.g.gain.setTargetAtTime(level * CLIPS.rain[1] * (1 - roof * .45), c.currentTime, .4); this.bed.f.frequency.setTargetAtTime(9000 - roof * 7800, c.currentTime, .3); }
   }
   muffle(k) { if (this.ear) this.ear.frequency.setTargetAtTime(260 * Math.pow(77, clamp(k, 0, 1)), this.ctx.currentTime, .15); }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
@@ -68,7 +73,7 @@ export class Audio {
       case 'case': T(t, .09, 5200 * r, 4300, .16); T(t, .06, 7600 * r, 7000, .08); break; case 'step': N(t, .07, 420 * r, 1.2, .55, 'lowpass', 90); N(t, .035, 2100 * r, 1.2, .14); break;
       case 'thud': case 'fall': T(t, .14, 105 * r, 38, .9); N(t, .13, 500, .7, .6, 'lowpass', 80); break; case 'punch': N(t, .07, 900 * r, 1, 1, 'lowpass', 200); T(t, .1, 160, 50, .9); break; case 'ball': T(t, .13, 210 * r, 88, .8); N(t, .03, 1100, 1.5, .35); break;
       case 'doorkick': T(t, .25, 130, 34, 1.4); N(t, .2, 1200, .6, 1.2, 'lowpass', 120); N(t + .05, .14, 2600, 2, .4); break; case 'creak': T(t, .22, rand(300, 480), rand(240, 520), .06, 'sawtooth'); break;
-      case 'ping': T(t, .25, 2900 * r, 2300, .2); T(t, .16, 4300 * r, 4100, .12); N(t, .03, 4000, 2, .4); break; case 'crack': N(t, .06, 2300 * r, 1, .8); N(t, .12, 700, 1, .4, 'lowpass'); break; case 'thunk': N(t, .07, 620 * r, 2.5, 1); T(t, .06, 240, 110, .4); break; case 'zing': T(t, .4, 3400 * r, 900, .16, 'triangle'); break;
+      case 'ping': T(t, .25, 2900 * r, 2300, .2); T(t, .16, 4300 * r, 4100, .12); N(t, .03, 4000, 2, .4); break; case 'crack': N(t, .06, 2300 * r, 1, .8); N(t, .12, 700, 1, .4, 'lowpass'); break; case 'thunk': N(t, .07, 620 * r, 2.5, 1); T(t, .06, 240, 110, .4); break; case 'incoming': T(t, 1.45, 1900 * r, 520, .5, 'sine'); T(t, 1.45, 1930 * r, 560, .3, 'triangle'); N(t, 1.5, 1500, 3, .5, 'bandpass', 500); break; case 'zing': T(t, .4, 3400 * r, 900, .16, 'triangle'); break;
       case 'glass': for (let i = 0; i < 9; i++) T(t + rand(.3), rand(.05, .2), rand(2500, 7500), rand(2000, 6000), .16, 'triangle'); N(t, .2, 5200, 1, 1, 'highpass'); break;
       case 'gore': N(t, .2, 620, 1.4, 1.4, 'lowpass', 140); N(t + .03, .12, 1500, 3, .7); T(t, .1, 180, 60, .7); break; case 'bone': N(t, .025, 1900, 4, 1.5); N(t + .035, .03, 1100, 4, 1.2); T(t, .07, 260, 80, .7); break; case 'drip': T(t, .05, rand(700, 1200), 380, .14); break;
       case 'cloth': case 'pickup': N(t, .13, 1500 * r, .7, .28); if (n === 'pickup') N(t + .05, .03, 2700, 5, .4); break; case 'tape': N(t, .3, 3200, 1.5, .4, 'bandpass', 5000); break; case 'whoosh': N(t, .22, 500, 1.1, .6, 'bandpass', 1500); break; case 'pin': T(t, .1, 5200, 4600, .2); N(t, .02, 4200, 5, .5); break;

@@ -1,22 +1,24 @@
 // Everything a hand can hold: guns, magazines, shells, balls, grenades.
 import * as THREE from 'three';
 import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, charBit, rand, clamp } from './physics.js';
-import { Kit } from './mesh.js';
+import { Kit, loft, dense, METAL, POLY, CLOTH, PLAIN, GLOSS, LEATHER, made } from './mesh.js';
 import { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT } from './guns.js';
 import { propShape, JUNK } from './props.js';
 import { MED } from './health.js';
+import { nadeKit, rocketKit, NADE_NAME } from './gadgets.js';
 import { fit, dress, clean, code, bare } from './attach.js';
 import { ARMOR, vestKit, helmKit } from './armor.js';
 import { glass } from './optics.js';
+import { surfaced } from './surface.js';
 export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
 
 const WORN = '#4b4d50', BRASS = '#b58a3c', OLIVE = '#3f4630';
 
 let _mat;
-export const itemMat = () => (_mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .45 }));
+export const itemMat = () => (_mat ||= surfaced(new THREE.MeshStandardMaterial({ vertexColors: true })));
 
 export function ballGeo(kind, r) {
-  const g = new THREE.SphereGeometry(r, 56, 40), p = g.attributes.position, col = new Float32Array(p.count * 3), v = V(), c = new THREE.Color();
+  const g = new THREE.SphereGeometry(r, 110, 80), p = g.attributes.position, col = new Float32Array(p.count * 3), v = V(), c = new THREE.Color();
   const ico = new THREE.IcosahedronGeometry(1, 0).attributes.position, dirs = [];
   for (let i = 0; i < ico.count; i++) { const d = V().fromBufferAttribute(ico, i).normalize(); if (!dirs.some(e => e.dot(d) > .99)) dirs.push(d); }
   for (let i = 0; i < p.count; i++) {
@@ -31,7 +33,7 @@ export function ballGeo(kind, r) {
     col.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+  return made(g, kind === 'football' ? POLY : LEATHER);
 }
 export const BALLS = {
   football: { name: 'football', r: .11, mass: .43, rest: .78 },
@@ -46,7 +48,7 @@ export class Item {
   constructor(game, kind, type, pos, rot, extra) {
     this.game = game; this.kind = kind; this.type = type; this.holder = null; this.hand = null; this.v = V(); this.w = V();
     this.group = new THREE.Group();
-    const phys = game.phys, bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setLinearDamping(.05).setAngularDamping(kind === 'ball' ? .4 : kind === 'junk' ? .5 : 1.2).setCcdEnabled(true);
+    const phys = game.phys, bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setLinearDamping(.05).setAngularDamping(kind === 'ball' ? .4 : kind === 'junk' ? .5 : kind === 'nade' ? 12 : 1.2).setCcdEnabled(true);
     if (rot) bd.setRotation(rot);
     this.body = phys.world.createRigidBody(bd);
     const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; };
@@ -62,8 +64,8 @@ export class Item {
       col(RAPIER.ColliderDesc.cuboid(.013, d.slot === 2 ? .045 : .08, .025).setTranslation(0, d.slot === 2 ? .01 : -.07, 0), .35, 'metal');
       this.palm.set(0, d.slot === 2 ? .0 : -.09, 0);
     } else if (kind === 'shell') {
-      const d = this.def = GUNS[type], shot = d.round === 'shell', g = new Kit(); this.name = shot ? 'shotgun shell' : `${d.short} cartridge`;
-      if (shot) g.cyl(.0095, .045, '#8f1f1a', 0, 0, -.008).cyl(.0102, .014, BRASS, 0, 0, .02); else g.cyl(.006, .036, BRASS, 0, 0, 0).cyl(.0046, .016, '#8a5a3a', 0, 0, -.024, .0015); mesh(g.geo());
+      const d = this.def = GUNS[type], shot = d.round === 'shell', g = d.rocket ? rocketKit() : d.launch ? nadeKit('slug') : new Kit(); this.name = d.rocket ? 'rocket' : d.launch ? '40 mm grenade' : shot ? 'shotgun shell' : `${d.short} cartridge`;
+      if (d.launch); else if (shot) g.cyl(.0095, .045, '#8f1f1a', 0, 0, -.008).cyl(.0102, .014, BRASS, 0, 0, .02); else g.cyl(.006, .036, BRASS, 0, 0, 0).cyl(.0046, .016, '#8a5a3a', 0, 0, -.024, .0015); mesh(g.geo());
       col(RAPIER.ColliderDesc.cuboid(.01, .01, .03), .05, 'metal');
     } else if (kind === 'ball') {
       const d = this.def = BALLS[type]; this.name = d.name; mesh(_ballCache[type] ||= ballGeo(type, d.r)).material = ballMat();
@@ -77,9 +79,8 @@ export class Item {
     } else if (kind === 'med') {
       this.name = MED[type].name.toLowerCase(); const g = new Kit(); medLook(g, type); mesh(g.geo()); col(RAPIER.ColliderDesc.cuboid(.06, .035, .045), .3, 'cloth');
     } else {
-      this.name = 'frag grenade'; this.body.enableCcd(true); const g = new Kit();
-      g.ball(.032, OLIVE, 0, 0, 0, [1, 1.3, 1]).ycyl(.012, .03, WORN, 0, .052, 0).box(.008, .06, .012, WORN, .02, .035, 0, 0, 0, .25).add(new THREE.TorusGeometry(.012, .002, 6, 12), WORN, -.02, .055, 0);
-      mesh(g.geo()); col(RAPIER.ColliderDesc.ball(.034), .4, 'metal', .6, .35); this.fuse = null;
+      this.name = NADE_NAME[type]; this.body.enableCcd(true); mesh(nadeKit(type).geo()); if (type === 'rocket') this.body.setGravityScale(.35, false);
+      col(RAPIER.ColliderDesc.ball(.034), .4, 'metal', .6, .35); this.fuse = null;
     }
     this.setGroups();
     game.scene.add(this.group); phys.sync(this.body, this.group);
@@ -107,11 +108,12 @@ export class Item {
   }
 
   visual(dt) {
+    if (this.type === 'rocket' && this.live != null) { const v = this.body.linvel(), l = Math.hypot(v.x, v.y, v.z); if (l > 3) { this.group.quaternion.setFromUnitVectors(_fw, _bv.set(v.x, v.y, v.z).divideScalar(l)); const p = this.group.position, fx = this.game.fx; for (let i = 0; i < 3; i++) fx.particle(_bt.copy(p).addScaledVector(_bv, -.3 - i * l * dt / 3), V(rand(-.4, .4), rand(-.1, .5), rand(-.4, .4)), .07, rand(.5, .9), rand(.7, 1.5), '#b5b1aa', .42, 1.5, .1); fx.particle(_bt.copy(p).addScaledVector(_bv, -.36), V(0, 0, 0), .16, .05, .05, '#ffc26a', 1, 0); } return; }
     if (this.kind !== 'gun') return;
     const d = this.def;
     this.boltT = Math.max(this.boltHeld || 0, this.boltT - dt * 14);
     this.boltMesh.position.copy(d.bolt); this.boltMesh.position.z += this.boltT * d.boltTravel;
-    if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
+    if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'load') this.boltMesh.visible = this.mag > 0; else if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
     if (this.magMesh) this.magMesh.visible = this.hasMag;
     this.heat = Math.max(0, this.heat - dt * .3); if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
   }
@@ -138,15 +140,18 @@ export class Item {
 }
 // A magazine, longer if it is an extended one, with a loop of tape on the quick one
 export function magGeo(d) { const g = new Kit(); d.mag(g); const m = d.att?.[4]; if (!m) return g.geo(); const o = g.geo(); o.computeBoundingBox(); const { min, max } = o.boundingBox; if (m === 1) { const p = o.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, max.y + (p.getY(i) - max.y) * 1.38); return o; } const k = new Kit(); k.g.push(o); k.box(.007, .035, .022, '#b9b29a', 0, min.y - .012, (min.z + max.z) / 2); return k.geo(); }
-const _rq = Q(), _bv = V(), _bt = V();
-let _jm; export const junkMat = () => (_jm ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, metalness: .05 }));
+const _rq = Q(), _bv = V(), _bt = V(), _fw = V(0, 0, -1);
+export const junkMat = () => itemMat();
 export function medLook(g, t) {
-  const W = '#e9e6da', R = '#b3261e', cross = (x, y, z) => g.box(.03, .002, .01, R, x, y, z).box(.01, .002, .03, R, x, y, z);
-  if (t === 'bandage') { g.ycyl(.032, .05, W, 0, 0, 0, .032, 14).ycyl(.012, .052, '#b8b2a2', 0, 0, 0); cross(0, .026, 0); } else if (t === 'tourniquet') g.add(new THREE.TorusGeometry(.045, .012, 6, 18).rotateX(Math.PI / 2), '#20201e', 0, 0, 0).box(.09, .012, .014, W, 0, .014, .045);
-  else if (t === 'splint') g.box(.2, .012, .035, '#8b6a40', 0, 0, -.02).box(.2, .012, .035, '#8b6a40', 0, .014, .02).box(.03, .04, .09, W, .04, 0, 0); else if (t === 'blood') { g.box(.09, .03, .13, '#7a0d10', 0, 0, 0).box(.06, .032, .05, W, 0, 0, -.02).cyl(.006, .05, W, 0, 0, .085); }
-  else if (t === 'pills') { g.ycyl(.024, .06, '#d2791c', 0, 0, 0, .024, 14).ycyl(.026, .016, W, 0, .036, 0, .026, 14); } else { const c = { morphine: '#3a5fa0', adrenaline: '#d2a51c', clot: '#3d7a4a', needle: '#8d9094' }[t]; g.cyl(.011, .11, W, 0, 0, 0).cyl(.0125, .05, c, 0, 0, .012).cyl(.0015, .04, '#c5c8ca', 0, 0, -.075).cyl(.014, .006, c, 0, 0, .06); }
+  const W = '#e9e6da', R = '#b3261e', cross = (x, y, z) => g.of(PLAIN).box(.03, .002, .01, R, x, y, z).box(.01, .002, .03, R, x, y, z).of(); g.of();
+  if (t === 'bandage') { const N = 60, P = []; for (let i = 0; i <= N; i++) { const a = i / N * 6.283 * 5, r = .012 + i / N * .021; P.push([Math.cos(a) * r, 0, Math.sin(a) * r]); } g.of(CLOTH).ycyl(.0315, .048, W, 0, 0, 0, .0315, 22).strap(P, .052, .0016, '#d8d3c2', [0, 1, 0]).strap([[.03, 0, .012], [.04, 0, -.01], [.052, -.012, -.02], [.066, -.022, -.018]], .05, .0018, W, [0, 1, 0]); cross(0, .026, 0); }
+  else if (t === 'tourniquet') { const P = []; for (let i = 0; i <= 22; i++) { const a = i / 22 * 6.283; P.push([Math.cos(a) * .05, 0, Math.sin(a) * .036]); } g.of(CLOTH).strap(P, .036, .0035, '#20201e', [0, 1, 0]).strap([[.03, 0, .032], [.06, 0, .038], [.085, -.004, .03]], .034, .0025, '#2b2b28', [0, 1, 0]).of(POLY).box(.05, .034, .006, '#1b1d20', 0, 0, .04).cyl(.0055, .1, '#1b1d20', 0, 0, 0, .0055, 10); g.g.pop(); g.xcyl(.0055, .1, '#1b1d20', 0, .006, .05, .0055, 10).box(.004, .03, .014, '#1b1d20', .032, .004, .048).box(.022, .02, .003, W, -.008, 0, .0445).of(); }
+  else if (t === 'splint') { for (const z of [-.02, .02]) g.box(.2, .008, .032, '#8b6a40', 0, .003 + z * .2, z); g.of(CLOTH); for (const x of [-.06, 0, .06]) g.box(.022, .026, .082, W, x, .003, 0).box(.006, .004, .03, '#c9c3b0', x + .004, .017, .012, 0, .5); g.of(); }
+  else if (t === 'blood') { g.of(GLOSS).add(loft(dense([[-.062, .034, .006, 0, 0, '#6a0b0e'], [-.05, .044, .013, 0, 0, '#6a0b0e'], [.03, .044, .013, 0, 0, '#6a0b0e'], [.055, .036, .005, 0, 0, '#6a0b0e']], 14), 22, .5), null, 0, 0, 0, Math.PI / 2).of(PLAIN).box(.06, .002, .05, W, 0, .0135, .012).box(.02, .0022, .02, R, -.012, .0137, .012).box(.02, .0022, .003, '#4b4d50', .014, .0137, .004).box(.02, .0022, .003, '#4b4d50', .014, .0137, .012).of(POLY).box(.088, .004, .012, '#c9c6b8', 0, 0, -.062).cyl(.004, .03, W, -.014, 0, .07, .004, 8).cyl(.004, .03, W, .014, 0, .07, .004, 8).of(); }
+  else if (t === 'pills') { g.of(GLOSS).ycyl(.024, .056, '#d2791c', 0, 0, 0, .024, 20).of(PLAIN).add(loft([[-.018, .0242, .0242, 0, 0, W], [-.017, .0247, .0247, 0, 0, W], [.015, .0247, .0247, 0, 0, W], [.016, .0242, .0242, 0, 0, W]], 20), null).box(.022, .004, .002, R, 0, .008, -.0247).box(.026, .002, .002, '#4b4d50', 0, -.001, -.0247).of(POLY).ycyl(.026, .016, W, 0, .036, 0, .025, 20); for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; g.box(.0016, .013, .003, '#cfcbbd', Math.cos(a) * .0258, .036, Math.sin(a) * .0258, 0, -a); } g.of(); }
+  else { const c = { morphine: '#3a5fa0', adrenaline: '#d2a51c', clot: '#3d7a4a', needle: '#8d9094' }[t]; g.of(GLOSS).cyl(.0105, .085, '#cfd8d8', 0, 0, .002, .0105, 18).cyl(.0112, .038, c, 0, 0, -.016, .0112, 18).of(POLY).cyl(.007, .012, W, 0, 0, -.046, .0105, 14).cyl(.004, .012, W, 0, 0, -.057, .006, 12).cyl(.0045, .05, W, 0, 0, .062, .0045, 10).cyl(.013, .005, W, 0, 0, .088, .013, 16).box(.036, .009, .004, W, 0, 0, .044).of(METAL).cyl(.0011, .042, '#c5c8ca', 0, 0, -.084, .0011, 6).of(PLAIN); for (let i = 0; i < 6; i++) g.box(.006, .0008, .0012, '#33363a', .002, .0112, .008 + i * .006); g.of(); }
 }
-let _bm; const ballMat = () => (_bm ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }));
+const ballMat = () => itemMat();
 
 // Bullets are simulated points: they take time to arrive, drop, ricochet and punch through thin things.
 export class Ballistics {
@@ -191,9 +196,10 @@ export class Ballistics {
       return;
     }
     if (m.kind === 'glass') { m.break(b.p, b.d); b.dmg *= .9; return; }
+    if (m.veh && !b.ghost) m.veh.hurt(b.dmg * .55, b.owner, b.pen);
     fx.impact(b.p, h.n, m.surf, b.d, m.kind === 'static');
     game.audio.at(m.surf === 'metal' ? 'ping' : m.surf === 'wood' ? 'thunk' : 'crack', b.p, .35);
-    if (!b.ghost) game.net?.claimBody(m.body); if (!b.ghost && m.body && m.body.isDynamic()) m.body.applyImpulseAtPoint({ x: b.d.x * b.dmg * .06, y: b.d.y * b.dmg * .06, z: b.d.z * b.dmg * .06 }, b.p, true);
+    if (!b.ghost && !m.veh) game.net?.claimBody(m.body); if (!b.ghost && !m.veh && m.body && m.body.isDynamic()) m.body.applyImpulseAtPoint({ x: b.d.x * b.dmg * .06, y: b.d.y * b.dmg * .06, z: b.d.z * b.dmg * .06 }, b.p, true);
     if (!b.ghost && m.item && m.item.kind === 'nade') { game.explode(m.item); }
     if (!b.ghost && m.fuel && !m.fuel.boom) { m.fuel.owner = b.owner; m.fuel.shotN = (m.fuel.shotN || 0) + b.dmg; if (m.fuel.shotN > 24) return game.explode(m.fuel); }
     if (!b.ghost && m.melon && !m.melon.dead) { game.splat(m.melon, b.d); b.dmg *= .9; return; }

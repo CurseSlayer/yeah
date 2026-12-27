@@ -15,7 +15,11 @@ import { FX } from './fx.js';
 import { Audio } from './audio.js';
 import { HUD } from './hud.js';
 import { Post } from './post.js';
+import { Sky, HOURS } from './sky.js';
+import { Motor } from './vehicles.js';
+import './lod.js';
 import { Optics } from './optics.js';
+import { Gadgets } from './gadgets.js';
 import { Drones } from './drone.js';
 import { Net, cleanName } from './net.js';
 import { connect, newCode, cleanCode, warmUp } from './links.js';
@@ -29,17 +33,18 @@ const BASE = [[[-16.2, 17.2], [-18, 16], [-19.5, 23], [-17, 19], [-15.8, 22]], [
 const YARD = [[13.8, 11], [18, 8], [23, 11], [12.6, 22], [21, 24.5], [24.5, 18], [16.5, 25], [25, 23]];
 const LOADOUT = [['rifle', 'burst', 'smg', 'shotgun', 'shorty', 'quiet'], ['brick', 'rifle', 'twins', 'lmg', 'hunter', 'wasp']];
 const RACK = ['battle', 'heavyrifle', 'belt', 'autoshot', 'thumper', 'handcannon', 'axe', 'pipe', 'beam'];
-const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, vest: 2, helm: 0, att: {}, gore: 2, sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true };
+const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, vest: 2, helm: 0, att: {}, gore: 2, yield: 1, hour: 'day', sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true };
 
 class Game {
   async init() {
     await Phys.init(); patchShaders();
     this.opt = { ...DEFAULTS }; try { Object.assign(this.opt, JSON.parse(localStorage.getItem('re-opt') || '{}')); } catch { /* storage may be blocked */ }
     this.time = 0; this.acc = 0; this.chars = []; this.bots = []; this.items = new Set(); this.nades = []; this.phase = 'menu'; this.modeT = 0; this.keys = {}; this.look = [0, 0]; this.crouch = false; this.cidN = 0; this.roundTime = 330; for (const [k, l] of [['gun', LONG], ['pistol', SIDE], ['melee', HAND]]) if (!l.includes(this.opt[k])) this.opt[k] = l[0]; this.rate = 1; if (!this.opt.seed) this.opt.seed = 1 + (Math.random() * 1e6 | 0); this.opt.att = { ...this.opt.att };
+    this.ease = 1; this.slow = { t: 0, n: 0, good: 0, need: 3, skip: true };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#a8926f', 26, 125); this.cam = new THREE.PerspectiveCamera(this.opt.fov, 1, .025, 260); this.cam.rotation.order = 'YXZ'; this.cam.layers.enable(0);
     this.post = new Post(r); this.phys = new Phys(); this.audio = new Audio(); this.audio.vol = this.opt.vol; this.sky();
-    this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.shots = new Ballistics(this); this.hud = new HUD(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this);
+    this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.shots = new Ballistics(this); this.hud = new HUD(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this); this.motor = new Motor(this); this.gadgets = new Gadgets(this);
     this.input(); this.resize(); addEventListener('resize', () => this.resize());
     this.newRound('backdrop'); for (let i = 0; i < 30; i++) this.step();
     this.lastF = performance.now(); r.setAnimationLoop(t => this.loop(t)); setInterval(() => { if (document.hidden && this.net) this.loop(performance.now()); }, 50); $('load').remove(); this.menu(true);
@@ -55,18 +60,15 @@ class Game {
   // The battlefield is only built the first time somebody goes there
   setMap(war) {
     const m = war ? this.ground ||= new Field(this) : this.works; if (this.ground) for (const o of [this.works, this.ground]) o.activate(o === m); this.map = m;
-    const f = this.scene.fog; f.near = war ? 42 : 26; f.far = war ? 215 : 125; f.color.set(war ? '#aba596' : '#a8926f'); this.cam.far = war ? 420 : 260; this.cam.updateProjectionMatrix(); this.post.war = war; this.hemi.intensity = war ? 2.3 : 1.35; this.hemi.color.set(war ? '#c3cdd6' : '#b9c2b4'); this.hemi.groundColor.set(war ? '#6a6250' : '#4a4030'); this.sun.color.set(war ? '#ffdcb4' : '#ffc98a'); $('flags').hidden = !war; const c = this.sun.shadow.camera, r = war ? 34 : 26; if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
+    this.heavens.set(!!war, this.hourNow || 'day'); $('flags').hidden = !war;
   }
   get gore() { return this.opt.gore; }
 
   sky() {
-    const s = this.scene, sun = this.sun = new THREE.DirectionalLight('#ffc98a', 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; const c = sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 5; c.far = 130; this.sunDir = V(-.55, .62, .56).normalize(); s.add(sun, sun.target);
-    s.add(this.hemi = new THREE.HemisphereLight('#b9c2b4', '#4a4030', 1.35));
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(210, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { d: { value: this.sunDir } }, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;uniform vec3 d;float h(vec2 q){return fract(sin(dot(floor(q),vec2(12.9,78.2)))*43758.5);}float n(vec2 q){vec2 f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(q),h(q+vec2(1,0)),f.x),mix(h(q+vec2(0,1)),h(q+1.),f.x),f.y);}void main(){vec3 v=normalize(p);float y=max(v.y,0.);vec3 c=mix(vec3(.62,.46,.3),vec3(.24,.31,.33),pow(y,.55));vec2 q=v.xz/(y+.18)*2.2;float f=n(q)*.55+n(q*2.3)*.3+n(q*5.)*.15;c=mix(c,vec3(.72,.58,.42),smoothstep(.42,.75,f)*.6*smoothstep(0.,.2,y));c+=vec3(1.,.7,.4)*pow(max(dot(v,d),0.),14.)*.5;gl_FragColor=vec4(c,1.);}' })); dome.renderOrder = -10; s.add(dome); this.dome = dome;
+    const s = this.scene; this.heavens = new Sky(this);
     this.lamps = [0, 1].map(() => { const l = new THREE.SpotLight('#fff3d6', 0, 24, .36, .55, 1.4); s.add(l, l.target); return l; }); // always there, so switching a torch on never rebuilds a shader
-    const es = new THREE.Scene(); es.add(dome.clone()); const pm = new THREE.PMREMGenerator(this.renderer); s.environment = pm.fromScene(es, .04).texture; s.environmentIntensity = .55; pm.dispose();
   }
-  resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = this.opt.fov; this.cam.updateProjectionMatrix(); this.post.resize(w, h, this.opt.lines); }
+  resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = this.opt.fov; this.cam.updateProjectionMatrix(); this.post.resize(w, h, this.opt.lines, this.ease); }
 
   // ---- input ----
   input() {
@@ -74,11 +76,13 @@ class Game {
     addEventListener('keydown', e => {
       if (this.phase === 'menu') return; if (['Space', 'Tab', 'AltLeft'].includes(e.code) || e.altKey) e.preventDefault(); if (e.repeat) return; const k = KEYS[e.code]; if (k) this.keys[k] = 1;
       const p = this.player; if (e.code === 'Escape' && this.panel) return this.closePanels(); if (e.code === 'Escape' || e.code === 'KeyP') return this.menu(true); if (e.code === 'KeyQ') { const on = !this.spawner.on; this.closePanels(); if (this.mode === 'yard') { this.spawner.open(on); this.qT = performance.now(); } return; } if (e.code === 'KeyZ' && this.mode === 'yard') return this.spawner.undo(); if (e.code === 'KeyK' && this.mode === 'yard') return this.net && !this.net.host ? this.net.ev('respawn') : this.respawn(); if (!p || !p.alive) return;
+      if (p.ride && ['KeyC', 'KeyV', 'KeyX', 'Space', 'KeyF', 'KeyR', 'KeyN', 'KeyG', 'KeyL', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) { if (e.code === 'KeyL' && p.ride.i === 0) { const v = p.ride.v; v.lights = !v.lights; this.audio.at('dry', p.eye, .5); } if (e.code === 'KeyV') this.chase = !this.chase; if (e.code === 'KeyC' || e.code === 'KeyX') this.motor.swap(p); return; }
+      if (e.code === 'KeyO') return this.gadgets.goggles(); if (e.code === 'KeyM') return this.gadgets.mortar(); if (e.code === 'KeyU' && !p.ride) return this.drones.race();
       if (e.code === 'KeyJ') return this.drones.toggle(); if (this.fpv && (this.drones.key(e.code) || !['KeyT', 'Tab'].includes(e.code))) return;
       switch (e.code) {
         case 'Tab': { const on = !this.medic.on; this.closePanels(); this.medic.open(on); break; } case 'KeyE': this.help(); break; case 'KeyC': this.crouch = !this.crouch; break; case 'Space': if (this.crouch) this.crouch = false; else p.jump(); break; case 'KeyV': p.kick(); break; case 'KeyX': p.swap(); break; case 'KeyF': p.rack(); break; case 'KeyR': this.rT = this.time; break;
         case 'KeyN': if (p.gun && !p.hands[p.offHand()].item) p.drop(p.gun.hand); else if (p.hands.L.item?.kind !== 'gun') p.drop('L'); else p.drop('R'); break; case 'KeyB': if (p.gun?.def.auto) { p.gun.fireAuto = !p.gun.fireAuto; this.audio.at('dry', p.eye, .5); } break; case 'KeyH': if (p.aid) p.aid = null; else p.autoAid(); break;
-        case 'KeyT': this.shout(); break; case 'KeyL': if (p.gun?.def.laser || p.gun?.def.torch) { p.gun.lit = !p.gun.lit; this.audio.at('dry', p.eye, .4); } else p.say('No laser or torch on this gun'); break; case 'KeyG': p.ragdoll(); break; case 'Digit1': p.draw(1); break; case 'Digit2': p.draw(2); break; case 'Digit3': p.draw(3); break; case 'Digit4': this.grenade(); break;
+        case 'KeyT': this.shout(); break; case 'KeyL': if (p.gun?.def.laser || p.gun?.def.torch) { p.gun.lit = !p.gun.lit; this.audio.at('dry', p.eye, .4); } else p.say('No laser or torch on this gun'); break; case 'KeyG': p.ragdoll(); break; case 'Digit1': p.draw(1); break; case 'Digit2': p.draw(2); break; case 'Digit3': p.draw(3); break; case 'Digit4': this.grenade(); break; case 'Digit5': this.grenade('smoke'); break; case 'KeyI': this.gadgets.key(); break;
       }
     });
     addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) this.keys[k] = 0; if (e.code === 'AltLeft') e.preventDefault(); if (e.code === 'KeyQ' && this.spawner.on && e.timeStamp - this.qT > 320) this.spawner.open(false); if (e.code === 'KeyR' && this.rT !== undefined && this.player?.alive) { if (this.time - this.rT < .3) { const p = this.player, g = p.gun; if (g?.def.mag && !g.hasMag && p.hands[p.offHand()].item?.kind !== 'mag') p.takeMag(); else p.loadMag(); } this.rT = undefined; } });
@@ -136,7 +140,7 @@ class Game {
   fig() { const { seed, cm, build } = this.opt; return { seed, cm, build }; }
   kitOn() { return this.mode === 'homicide' ? { vest: 0, helm: 0 } : { vest: this.opt.vest, helm: this.opt.helm }; } // nobody dresses for a murder
 
-  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
+  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), yield: +f.get('yield'), hour: f.get('hour'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
   fillForm() {
     const f = $('form'); this.bench = new Bench(this); f.addEventListener('input', e => { if (e.target.name === 'vol') this.audio.setVol(+e.target.value); });
     const page = n => { for (const s of document.querySelectorAll('#pages>section')) s.hidden = s.dataset.page !== n; for (const b of document.querySelectorAll('#nav [data-page]')) b.toggleAttribute('aria-current', b.dataset.page === n); this.bench.page(n); };
@@ -148,7 +152,7 @@ class Game {
   patient(p) { // whoever is within reach and in front of you
     let best = null, bs = 2.1; for (const c of this.chars) { if (c === p || !c.alive) continue; const to = V().subVectors(c.parts.chest.p, p.eye); const d = Math.hypot(to.x, to.z); if (d < bs && (to.x * p.flat.x + to.z * p.flat.z) / (d || 1) > .35) { bs = d; best = c; } } return best;
   }
-  help() { const p = this.player; if (this.nearCaptive(p)) return this.shout(); if (p.aid) { p.aid = null; return; } const c = this.patient(p); if (!c) return p.say('Nobody within reach'); p.autoAid(c); }
+  help() { const p = this.player; if (p.ride) return this.motor.leave(p); if (this.nearCaptive(p)) return this.shout(); if (p.aid) { p.aid = null; return; } const c = this.patient(p), v = p.state === 'up' && !p.cuffed && !p.surrender && (!c || !(c.bleeding > .08) && c.conscious) && this.motor.near(p); if (v) return this.motor.enter(p, v); if (!c) return p.say('Nobody within reach'); p.autoAid(c); }
   askVitals(c, act) { if (c.remote) this.net?.ev('ask', c.idx, this.player.idx, act ? this.player.med : 0); }
   // What the sandbox can put on its feet
   npc(type, x, z) {
@@ -165,15 +169,15 @@ class Game {
     const own = o.own ?? this.net?.n ?? 0, remote = !!this.net && own !== this.net.n, c = new Character(this, { idx, team, pos, yaw, remote, name: o.name || pick(NAMES[team].filter(n => !this.chars.some(c => c.name === n))) || 'Nobody', ...(o.fig || (o.player || remote ? this.humans().find(h => h.n === own)?.fig : null)), ...(o.player && !remote ? this.kitOn() : {}) }); c.own = own; c.cid = o.cid ?? ++this.cidN; c.part = o.part || ''; c.sp = [+x.toFixed(2), +z.toFixed(2), +yaw.toFixed(2)]; c.isHuman = !!o.player; c.voicePitch = rand(.82, 1.25); this.chars.push(c);
     if (remote) { c.bleeding = 0; if (team === 4) c.mood = 'dummy'; return c; } const side = o.side || 'pistol'; if (this.mode === 'homicide') { for (const k of MED_KEYS) c.med[k] = k === 'bandage' ? 2 : 0; if (c.part === 'killer') { c.give('knife', true); c.med.adrenaline = 1; } if (c.part === 'gunman') c.give('revolver', true); } else if (o.melee) c.give(o.melee, true); if (this.mode === 'homicide'); else if (o.gun) { const att = k => (o.player ? this.opt.att[k] : randomFit(k, .3)); c.give(side, true, att(side)); c.give(o.gun, false, att(o.gun)); } else if (o.pistol) c.give(side); if (!o.player) { const b = new Bot(this, c, o.skill || rand(.75, 1.1)); b.role = o.role || 'roam'; b.post = o.post; this.bots.push(b); } else this.setPlayer(c); return c;
   }
-  setPlayer(c) { this.player = c; c.isPlayer = true; c.hideHead(true); this.view = { roll: 0, p: V().copy(c.eye) }; this.nadesLeft = this.mode === 'homicide' ? 0 : 2; this.crouch = false; this.look = [0, 0]; this.hud.el.dead.hidden = true; if (this.mode === 'homicide') { this.myPart = c.part; const t = { killer: ['You are the murderer', '3 draws your knife. Get people alone. Leave nobody standing'], gunman: ['You are armed', '2 draws your revolver. Find the murderer, and be sure before you shoot'], '': ['You are a bystander', 'Somebody here is a murderer. Stay together, find something to fight with'] }[c.part]; this.hud.announce(t[0], 4.5); this.set('goal', t[1]); } }
-  clear() { if (this.net) this.net.muted = true; this.closePanels(); this.spawner.made.length = 0; this.myPart = null; this.hud.quiet(); this.player = null; for (const c of this.chars) c.dispose(); this.chars.length = 0; this.bots.length = 0; for (const i of [...this.items]) i.dispose(); this.nades.length = 0; this.shots.list.length = 0; this.fx.clear(); this.map.reset(); this.setMap(this.mode === 'battle'); this.look = [0, 0]; this.crouch = false; if (this.net) this.net.startRound(); }
+  setPlayer(c) { this.player = c; c.isPlayer = true; c.hideHead(true); this.view = { roll: 0, p: V().copy(c.eye) }; this.nadesLeft = this.gadgets.smokes = this.mode === 'homicide' ? 0 : 2; this.gadgets.nvOn = false; this.crouch = false; this.look = [0, 0]; this.hud.el.dead.hidden = true; if (this.mode === 'homicide') { this.myPart = c.part; const t = { killer: ['You are the murderer', '3 draws your knife. Get people alone. Leave nobody standing'], gunman: ['You are armed', '2 draws your revolver. Find the murderer, and be sure before you shoot'], '': ['You are a bystander', 'Somebody here is a murderer. Stay together, find something to fight with'] }[c.part]; this.hud.announce(t[0], 4.5); this.set('goal', t[1]); } }
+  clear() { if (this.net) this.net.muted = true; this.closePanels(); this.spawner.made.length = 0; this.myPart = null; this.hud.quiet(); this.player = null; for (const c of this.chars) c.dispose(); this.chars.length = 0; this.bots.length = 0; for (const i of [...this.items]) i.dispose(); this.nades.length = 0; this.shots.list.length = 0; this.gadgets.clear(); this.fx.clear(); this.map.reset(); this.setMap(this.mode === 'battle'); this.look = [0, 0]; this.crouch = false; if (this.net) this.net.startRound(); }
   newRound(mode) {
-    this.mode = mode; this.drones.clear(); this.clear(); this.modeT = 0; this.over = null; this.deathT = 0; this.hostage = null; this.works.ring.visible = mode === 'hostage'; this.hud.el.dead.hidden = true; this.nadesLeft = 2; const net = this.net, lead = !net || net.host;
+    if (mode === 'backdrop') this.hourNow = 'day'; else if (!this.net || this.net.host) this.hourNow = this.opt.hour === 'any' ? pick(['day', 'day', 'rain', 'night']) : this.opt.hour; this.mode = mode; this.drones.clear(); this.clear(); this.modeT = 0; this.over = null; this.deathT = 0; this.hostage = null; this.works.ring.visible = mode === 'hostage'; this.hud.el.dead.hidden = true; this.nadesLeft = 2; const net = this.net, lead = !net || net.host;
     if (net?.host) net.rid++;
     const human = (p, team, at, yaw) => this.spawn(team, ...at, yaw, { own: p.n, player: true, name: p.name, gun: (!net || p.n === net.n) && this.opt.gun, side: this.opt.pistol, melee: this.opt.melee });
     if (mode === 'battle') return this.battle.start(lead, human);
     if (lead) { new Item(this, 'ball', 'football', V(20, .2, 17)); new Item(this, 'ball', 'basketball', V(14.6, .2, 15.2)); new Item(this, 'ball', 'medicine', V(-11, .7, 1.6)); }
-    if (mode === 'backdrop') { this.spawn(0, -18.5, 15.5, -2.2, { gun: 'rifle', role: 'dummy' }); this.spawn(0, -17, 14.6, -2.6, { gun: 'marksman', role: 'dummy' }); this.spawn(1, -16.4, 17.4, .6, { gun: 'lmg', role: 'dummy' }); return; }
+    if (mode === 'backdrop') { this.spawn(0, -18.5, 15.5, -2.2, { gun: 'rifle', role: 'dummy' }); this.gadgets.smoke(this.chars[0], true); this.spawn(0, -17, 14.6, -2.6, { gun: 'marksman', role: 'dummy' }); this.spawn(1, -16.4, 17.4, .6, { gun: 'lmg', role: 'dummy' }); return; }
     if (mode === 'yard') {
       this.hud.announce('Sandbox', 2); this.set('goal', 'Q opens the spawn menu, G goes limp, K gives you a new body');
       if (lead) {
@@ -205,7 +209,7 @@ class Game {
   scoreText() { this.set('score', this.mode === 'raid' ? `Response ${this.score[0]}   Crew ${this.score[1]}` : this.mode === 'yard' ? this.report.goals ? `Goals ${this.report.goals}` : 'Sandbox' : this.mode === 'homicide' ? 'Homicide' : this.mode === 'battle' ? this.battle.score() : 'Hostage recovery'); }
   respawn() { this.placeHuman(this.humans().find(p => !this.net || p.n === this.net.n)); }
   remove(c) { const i = this.chars.indexOf(c); if (i < 0) return; this.chars.splice(i, 1); this.bots = this.bots.filter(b => b.c !== c); if (this.player === c) this.player = null; if (this.hostage === c) this.hostage = null; for (const b of this.bots) b.suspects.delete(c); c.dispose(); }
-  grenade() { const p = this.player; if (this.nadesLeft <= 0) return p.say('No grenades left'); const s = !p.hands.L.item && p.handOk('L') ? 'L' : !p.hands.R.item && p.handOk('R') ? 'R' : null; if (!s || p.acts.length) return p.say('Free a hand first'); this.nadesLeft--; p.take(new Item(this, 'nade', 'frag', p.at('hand' + s, 0, 0, 0)), s); p.say(`Grenade in your ${s === 'L' ? 'left' : 'right'} hand: hold ${s === 'L' ? 'RMB' : 'LMB'}, release to throw`); }
+  grenade(type = 'frag') { const p = this.player, sm = type === 'smoke'; if ((sm ? this.gadgets.smokes : this.nadesLeft) <= 0) return p.say(sm ? 'No smoke left' : 'No grenades left'); const s = !p.hands.L.item && p.handOk('L') ? 'L' : !p.hands.R.item && p.handOk('R') ? 'R' : null; if (!s || p.acts.length) return p.say('Free a hand first'); if (sm) this.gadgets.smokes--; else this.nadesLeft--; p.take(new Item(this, 'nade', type, p.at('hand' + s, 0, 0, 0)), s); p.say(`${sm ? 'Smoke' : 'Grenade'} in your ${s === 'L' ? 'left' : 'right'} hand: hold ${s === 'L' ? 'RMB' : 'LMB'}, release to throw`); }
 
   shout() { const p = this.player; if (!p.conscious || this.time - (this.lastShout || -9) < .7) return; this.lastShout = this.time; if (this.net && !this.net.host) { if (!this.nearCaptive(p)) this.voice(p, 'shout'); this.net.ev('shout', p.idx); } else this.shoutBy(p); }
   tell(c, t, s) { if (c === this.player) this.hud.toast(t, s); else if (c.remote) this.net?.ev('toast', c.idx, t); }
@@ -251,22 +255,26 @@ class Game {
   }
 
   explode(it) {
-    if (it.boom) return; this.net?.claim(it); it.boom = true; const at = V().copy(it.body.translation()), owner = it.owner || it.lastHolder; it.dispose(); this.net?.ev('boom', +at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), owner?.idx ?? -1); this.boomAt(at, owner);
+    if (it.boom) return; this.net?.claim(it); it.boom = true; const at = V().copy(it.body.translation()), owner = it.owner || it.lastHolder; it.dispose(); if (it.type === 'smoke') return this.gadgets.puffOut(at); const big = it.type === 'rocket' ? 1.35 : it.type === 'slug' ? .9 : 1; this.net?.ev('boom', +at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), owner?.idx ?? -1, big); this.boomAt(at, owner, big);
   }
-  boomAt(at, owner) {
-    this.fx.explosion(at); this.audio.at('boom', at, 1.4); if (owner) this.noise(owner, at, 60); this.shake = Math.max(this.shake || 0, clamp(1.6 - at.distanceTo(this.cam.position) / 12, 0, 1.3));
+  boomAt(at, owner, big = 1) {
+    this.fx.explosion(at, big); this.audio.at(at.distanceTo(this.cam.position) > 60 ? 'far' : 'boom', at, 1.4 * Math.min(1.3, big)); if (owner) this.noise(owner, at, 60); this.shake = Math.max(this.shake || 0, clamp(1.6 - at.distanceTo(this.cam.position) / 12, 0, 1.3));
     for (const c of this.chars) { const d0 = c.pos().distanceTo(at); if (d0 > 9) continue; const open = this.phys.cast(at, V().subVectors(c.parts.chest.p, at).normalize(), Math.max(.01, c.parts.chest.p.distanceTo(at) - .3), STATIC); const k = open && open.meta.kind !== 'glass' ? .15 : 1;
       if (c.remote) { if (d0 < 5 * k) this.fx.blood(c.parts.chest.p, V().subVectors(c.parts.chest.p, at).normalize(), 12, 3); continue; }
-      for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (Math.random() < f * .85) c.hit(p.name, p.p, dir, 58 * f + rand(12), { owner, quiet: true }); if (d < 1.3 && c.parts[p.name].attached && /arm|leg|thigh|shin|hand|foot/.test(p.name) && Math.random() < .35 * k) c.sever(p.name, dir, owner); }
+      for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (Math.random() < f * .85) c.hit(p.name, p.p, dir, 58 * f + rand(12), { owner, quiet: true }); if (d < 1.7 * big && c.parts[p.name].attached && /arm|thigh|shin|hand|foot|head/.test(p.name) && Math.random() < (p.name === 'head' ? .22 : .42) * k) c.sever(p.name, dir, owner); }
       if (d0 < 5.5 * k) { c.balance = 0; c.fall(rand(1.6, 3)); if (c.alive && !c.immortal) c.body.knock(.7 * (1 - d0 / 6) * k); } }
     for (const i of this.items) { const d = V().copy(i.body.translation()).distanceTo(at); if (i.type === 'fuel' && !i.boom && d < 4.5) { i.fuse = Math.min(i.fuse ?? 9, .12 + d * .06); i.owner = owner; } else if (i.type === 'melon' && d < 3.5) this.splat(i, V(0, 1, 0)); }
+    for (const v of this.map.vehicles || []) { const d = V().copy(v.body.translation()).distanceTo(at); if (d < 5.5 * big && v.hp > 0 && v.mineToDrive) v.hurt((v.T.armor ? 170 : 300) * big * (1 - d / (5.5 * big)) ** .7, owner); }
     for (const o of [...this.map.props, ...[...this.items].filter(i => !i.stowed)]) { if (this.net && o.own !== this.net.n) continue; const d = V().copy(o.body.translation()).sub(at), l = Math.max(.4, d.length()); if (l < 7) o.body.applyImpulse(d.multiplyScalar(o.body.mass() * 11 * (1 - l / 7) ** 2 / l).add({ x: 0, y: o.body.mass() * 2.5 * (1 - l / 7), z: 0 }), true); }
     this.phys.overlap(at, 5, STATIC, m => { if (m.kind === 'glass') m.break(at, V(0, 0, 1)); });
   }
 
+  // What comes out of the back of a rocket launcher is nothing to stand behind
+  backblast(from, dir, by, told) { const at = V().copy(from).addScaledVector(dir, -1.3); this.audio.at('rocket', from, 1.2); for (let i = 0; i < 20; i++) this.fx.particle(at, V().copy(dir).multiplyScalar(-rand(2, 11)).add({ x: rand(-1.4, 1.4), y: rand(-.4, 1.2), z: rand(-1.4, 1.4) }), .12, rand(.7, 1.7), rand(.7, 1.9), i % 4 ? '#b0aba0' : '#8b8375', .5, 2.6, .3); for (let i = 0; i < 5; i++) this.fx.particle(at, V().copy(dir).multiplyScalar(-rand(4, 12)), .25, .08, .09, '#ffb65c', 1, 2); if (told) return; for (const c of this.chars) { if (c === by || !c.alive) continue; const to = V().subVectors(c.parts.chest.p, at), d = to.length(); if (d < 3.4 && to.divideScalar(d).dot(dir) < -.75) { c.blunt('chest', c.parts.chest.p, V().copy(dir).negate(), 34 * (1 - d / 5), by); c.balance = 0; if (!c.remote) c.fall(1.5); } } }
+
   // ---- simulation ----
   step() {
-    this.time += DT; for (const c of this.chars) c.step(DT); this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
+    this.time += DT; this.motor.step(DT); for (const c of this.chars) c.step(DT); this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
     for (const it of [...this.items]) {
       if (this.net && it.own !== this.net.n) continue;
       if (it.live != null) { const v = it.body.linvel(), w = it.lv; it.live += DT; if (w && it.live > .05 && Math.hypot(v.x - w.x, v.y - w.y, v.z - w.z) > 4) it.fuse = 0; it.lv = { x: v.x, y: v.y, z: v.z }; } // a launched one goes off where it lands
@@ -284,9 +292,9 @@ class Game {
   point(t, told) { if (!told) this.net?.ev('goal', t); this.report.goals++; this.scoreText(); this.hud.announce(t, 1.6); this.audio.at('goal', this.cam.position, .6); }
 
   update(dt) {
-    if (this.mode !== 'backdrop') this.drones.update(dt); const p = this.player, k = this.phase === 'menu' || this.fpv ? {} : this.keys, lean = k.lean; this.modeT += dt;
+    if (this.mode !== 'backdrop') this.drones.update(dt); this.gadgets.update(dt); const p = this.player, k = this.phase === 'menu' || this.fpv ? {} : this.keys, lean = k.lean; this.modeT += dt;
     if (p) {
-      if (p.alive) { p.yaw += this.look[0]; p.pitch = clamp(p.pitch + this.look[1], -1.45, 1.4); const c = p.ctl; c.mx = lean ? 0 : (k.r || 0) - (k.l || 0); c.mz = (k.f || 0) - (k.b || 0); c.sprint = !!k.sprint; c.breath = !!k.sprint && c.ads; if (c.sprint && c.mz > 0) this.crouch = false; c.crouch = this.crouch; c.lean = lean ? (k.r || 0) - (k.l || 0) : 0; if (this.rT !== undefined && this.time - this.rT > .3) { this.rT = undefined; p.autoReload(); } if (this.endless && p.gun?.def.slot < 3 && !p.acts.length) { const g = p.gun; if (g.hasMag && g.mag > 0) g.mag = g.def.cap; (p.spare[g.type] ||= []).length || p.spare[g.type].push(g.def.cap); if (g.def.round) p.loose[g.type] = Math.max(8, p.loose[g.type] || 0); } }
+      if (p.alive) { p.yaw += this.look[0]; p.pitch = clamp(p.pitch + this.look[1], -1.45, 1.4); const c = p.ctl; c.mx = lean ? 0 : (k.r || 0) - (k.l || 0); c.mz = (k.f || 0) - (k.b || 0); c.sprint = !!k.sprint; c.breath = !!k.sprint && c.ads; if (c.sprint && c.mz > 0) this.crouch = false; c.crouch = this.crouch; c.hand = !!k.up; c.lean = lean ? (k.r || 0) - (k.l || 0) : 0; if (this.rT !== undefined && this.time - this.rT > .3) { this.rT = undefined; p.autoReload(); } if (this.endless && p.gun?.def.slot < 3 && !p.acts.length) { const g = p.gun; if (g.hasMag && g.mag > 0) g.mag = g.def.cap; (p.spare[g.type] ||= []).length || p.spare[g.type].push(g.def.cap); if (g.def.round) p.loose[g.type] = Math.max(8, p.loose[g.type] || 0); } }
       this.look[0] = this.look[1] = 0;
       this.talkTarget = null; if (p.alive && p.state === 'up') for (const c of this.chars) if (c !== p && c.alive && c.pos().distanceTo(p.pos()) < 2.2) { if (c.team === 2 && !c.follow) this.talkTarget = 'E  cut the captive loose'; else if (c.surrender) this.talkTarget = `E  cuff ${c.name}`; }
       if (p.alive && !this.talkTarget && !p.aid && (p.state === 'up' || p.armsLive)) { const c = this.patient(p); if (c && (c.bleeding > .08 || !c.conscious)) this.talkTarget = `E  help ${c.name}${c.conscious ? '' : ', who is out cold'}`; }
@@ -301,12 +309,13 @@ class Game {
 
   orbit(a) { const c = this.cam, t = this.time * .2, o = a.parts.chest.mesh.position, d = V(Math.sin(t) * 2.8, 1.1, Math.cos(t) * 2.8), dn = d.length(); const h = this.phys.cast(o, d.clone().divideScalar(dn), dn, STATIC); c.position.copy(o).addScaledVector(d.divideScalar(dn), h ? Math.max(.4, h.t - .2) : dn); c.lookAt(o); }
   camera(dt) {
-    const c = this.cam, p = this.player; if (this.debugCam) { c.position.copy(this.debugCam[0]); c.lookAt(this.debugCam[1]); this.post.zone(c.position, 1); return; } if (this.fpv && this.drones.mine) return this.drones.camera(dt);
+    const c = this.cam, p = this.player; if (this.debugCam) { c.position.copy(this.debugCam[0]); c.lookAt(this.debugCam[1]); this.post.zone(c.position, 1); return; } if (this.fpv && (this.drones.mine || this.drones.racer)) return this.drones.camera(dt);
     if (!p && this.net && this.chars.length) { this.orbit(this.chars.find(o => o.alive && o.team === this.net.side) || this.chars[0]); this.post.zone(c.position, dt); this.muzzleDot = null; return; }
     if (!p) { const t = this.time * .12; c.position.set(-20.4 + Math.sin(t) * .5, 1.55, 17.6); c.lookAt(-15.6, 1.2, 14.1); this.post.zone(c.position, 1); return; }
     const head = p.parts.head.mesh, q = _q.copy(head.quaternion), e = _e.setFromQuaternion(q, 'YXZ'), eye = _v.set(0, .012, -.07).applyQuaternion(q).add(head.position);
-    if (p.alive && p.state === 'up') {
-      this.loose = lerp(this.loose ?? 0, 1 - p.rise, Math.min(1, dt * 7)); const L = this.loose; c.position.copy(eye); _q2.setFromEuler(_e2.set(p.pitch + clamp(e.x - p.pitch * .85, -.5, .5) * .18, p.yaw, clamp(e.z, -.6, .6) * .5, 'YXZ')); c.quaternion.copy(_q2).slerp(q, L);
+    if (p.ride) { const e2 = this.motor.eye(p); if (this.chase) this.motor.chase(p, c); else { c.position.copy(e2 || eye); c.quaternion.setFromEuler(_e2.set(p.pitch, p.yaw, clamp(p.ride.v.obj.rotation.z * .5, -.3, .3), 'YXZ')); } if (this.chase !== this.wasChase || !this.wasRide) { this.wasChase = this.chase; this.wasRide = true; p.hideHead(!this.chase); } if (c.fov !== this.opt.fov) { c.fov = this.fovV = this.opt.fov; c.updateProjectionMatrix(); } }
+    else if (p.alive && p.state === 'up') {
+      if (this.wasRide) { this.wasRide = false; p.hideHead(true); } this.loose = lerp(this.loose ?? 0, 1 - p.rise, Math.min(1, dt * 7)); const L = this.loose; c.position.copy(eye); _q2.setFromEuler(_e2.set(p.pitch + clamp(e.x - p.pitch * .85, -.5, .5) * .18, p.yaw, clamp(e.z, -.6, .6) * .5, 'YXZ')); c.quaternion.copy(_q2).slerp(q, L);
       this.fovV = lerp(this.fovV ?? this.opt.fov, this.optics.fov(this.opt.fov, p.adsV, p.gun) + p.sprintV * 3, Math.min(1, dt * 12)); if (Math.abs(c.fov - this.fovV) > .02) { c.fov = this.fovV; c.updateProjectionMatrix(); }
     } else if (p.armsLive) { // on the floor but in control: look where you like from wherever your head is
       c.position.copy(eye); this.loose = Math.max(0, (this.loose ?? 1) - dt * 1.6); _q2.setFromEuler(_e2.set(p.pitch, p.yaw, clamp(e.z, -.9, .9) * .4, 'YXZ')); c.quaternion.slerp(_q2.slerp(q, this.loose * .8), Math.min(1, dt * 16)); if (c.fov !== this.opt.fov) { c.fov = this.fovV = this.opt.fov; c.updateProjectionMatrix(); }
@@ -323,15 +332,22 @@ class Game {
     const loud = clamp((B.pulse - 105) / 70, 0, .7) + clamp((62 - B.blood) / 50, 0, .6) + (out ? .3 : 0); if (B.pulse > 5 && loud > .06 && (this.heartT = (this.heartT || 0) - dt) <= 0) { this.heartT = 60 / B.pulse; this.audio.at('heart', this.cam.position, loud); }
     this.hud.feel(out ? B.arrest ? 'Your heart has stopped' : 'Everything is far away' : B.para > 1 ? 'You cannot move' : Math.max(B.airR, B.airL) > .55 ? 'You cannot get a breath' : B.o2 < 72 ? 'You need air' : B.blood < 52 ? 'You feel cold' : B.felt > .95 ? 'It hurts too much to think' : B.blood < 68 ? 'You feel light-headed' : '');
   }
-  loop(t) { const dt = clamp((t - this.lastF) / 1000, 0, .1); this.lastF = t; if (this.phase === 'play' || this.mode === 'backdrop' || this.net) this.update(dt * (this.mode === 'yard' && !this.net ? this.rate : 1)); if (!document.hidden) this.draw(dt); }
+  // A slow computer gets a softer picture rather than a jerky one. It sharpens again when there is room, but waits longer after each try
+  pace(ms) {
+    if (document.hidden || ms > 400 || this.opt.lines < 450) return; const q = this.slow; q.t += ms; q.n++; if (q.t < 1500) return; const f = q.t / q.n; q.t = q.n = 0; if (q.skip) return void (q.skip = false); let e = this.ease; // the first look after a change is thrown away
+    if (f > 25 && e > .55) { e = Math.max(.55, e * (f > 40 ? .7 : .85)); q.good = 0; q.need = Math.min(120, q.need * 2); } else if (f < 17.6 && e < 1) { if (++q.good < q.need) return; q.good = 0; e = Math.min(1, e / .85); } else return void (f > 20 && (q.good = 0));
+    this.ease = e; q.skip = true; this.resize();
+  }
+  loop(t) { const dt = clamp((t - this.lastF) / 1000, 0, .1); this.pace(t - this.lastF); this.lastF = t; if (this.phase === 'play' || this.mode === 'backdrop' || this.net) this.update(dt * (this.mode === 'yard' && !this.net ? this.rate : 1)); if (!document.hidden) this.draw(dt); }
   torches() { // two real lights for however many torches there are: yours first, then the nearest
-    const on = []; for (const i of this.items) if (i.def?.torch && i.lit && !i.stowed && i.kind === 'gun' && i.holder) on.push(i); const d = i => (i.holder === this.player ? -1 : i.group.position.distanceToSquared(this.cam.position)); if (on.length > 1) on.sort((a, b) => d(a) - d(b));
-    this.lamps.forEach((l, n) => { const i = on[n]; l.intensity = i ? 90 : 0; if (!i) return; l.position.set(i.def.lamp.x, i.def.lamp.y, i.def.muzzle.z - .06).applyQuaternion(i.group.quaternion).add(i.group.position); l.target.position.set(0, 0, -5).applyQuaternion(i.group.quaternion).add(l.position); });
+    const on = []; for (const i of this.items) if (i.def?.torch && i.lit && !i.stowed && i.kind === 'gun' && i.holder) on.push(i); const e = i => (i.holder && i.holder === this.player || i.veh && i.seats.includes(this.player) ? -1 : (i.group || i.obj).position.distanceToSquared(this.cam.position));
+    for (const v of this.map.vehicles || []) if (v.lights && v.hp > 0 && this.dark) on.push(v); if (on.length > 1) on.sort((a, b) => e(a) - e(b));
+    this.lamps.forEach((l, n) => { const i = on[n]; l.intensity = i ? i.veh ? 420 : 90 : 0; l.distance = i?.veh ? 60 : 24; l.angle = i?.veh ? .5 : .36; if (!i) return; if (i.veh) { const [, y, z] = i.T.lights; i.world(0, y + .05, z - .15, l.position); i.world(0, y - 1.1, z - 12, l.target.position); return; } l.position.set(i.def.lamp.x, i.def.lamp.y, i.def.muzzle.z - .06).applyQuaternion(i.group.quaternion).add(i.group.position); l.target.position.set(0, 0, -5).applyQuaternion(i.group.quaternion).add(l.position); });
   }
   draw(dt) {
-    this.phys.interpolate(clamp(this.acc / DT, 0, 1)); for (const c of this.chars) c.frame(dt); for (const i of this.items) i.visual(dt); this.torches(); this.camera(dt); this.shots.draw(); const live = this.phase === 'play' || this.mode === 'backdrop' || !!this.net; this.fx.frame(live ? dt : 0); this.map.frame(dt, this.time); if (this.player && live) { this.hud.frame(dt); this.medic.frame(dt); this.feelings(dt); } else this.audio.muffle(1);
+    this.phys.interpolate(clamp(this.acc / DT, 0, 1)); for (const c of this.chars) c.frame(dt); for (const i of this.items) i.visual(dt); this.torches(); this.motor.frame(dt); this.camera(dt); this.shots.draw(); const live = this.phase === 'play' || this.mode === 'backdrop' || !!this.net; this.fx.frame(live ? dt : 0); this.map.frame(dt, this.time); if (this.player && live) { this.hud.frame(dt); this.medic.frame(dt); this.feelings(dt); } else this.audio.muffle(1);
     const c = this.cam; this.audio.listen(c.position, V(1, 0, 0).applyQuaternion(c.quaternion)); this.dome.position.copy(c.position); const f = V(0, 0, -1).applyQuaternion(c.quaternion), s = .05; const tx = Math.round((c.position.x + f.x * 12) / s) * s, tz = Math.round((c.position.z + f.z * 12) / s) * s; this.sun.target.position.set(tx, 0, tz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 60);
-    this.fx.points.material.uniforms.h.value = this.post.rt.height / (2 * Math.tan(c.fov * Math.PI / 360)); this.optics.frame(dt); this.post.render(this.scene, c);
+    this.fx.points.material.uniforms.h.value = this.post.rt.height / (2 * Math.tan(c.fov * Math.PI / 360)); this.optics.frame(dt); this.heavens.frame(live ? dt : 0, c); this.gadgets.draw(live ? dt : 0); this.post.render(this.scene, c);
   }
 }
 const _q = Q(), _q2 = Q(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _e2 = new THREE.Euler(0, 0, 0, 'YXZ'), _v = V();

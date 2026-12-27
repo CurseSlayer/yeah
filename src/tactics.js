@@ -60,6 +60,7 @@ export const Tactics = {
     else if (busy || this.phaseT <= 0) { this.phase = 'hide'; this.phaseT = rand(.6, 1.7) * (1 + c.supp) * (1.4 - this.nerve * .6); }
     const out = this.phase === 'peek', k = s.low ? 0 : out ? this.side * .85 : -this.side * .12; this.station(s.x - s.nz * k, s.z + s.nx * k, dt); ctl.crouch = s.low ? !out || c.supp > .7 : false; ctl.ads = out && d > 5; if (out && !s.low) ctl.lean = clamp(-(Math.cos(c.yaw) * -s.nz - Math.sin(c.yaw) * s.nx) * -this.side, -1, 1) * .6; if (!out && !c.aid && hurt && !t) this.care(dt);
     if (out && !t) this.keepDown(dt, d);
+    if (!out && !this.throwing && this.smokes > 0 && (c.supp > .9 || hurt && c.supp > .4) && d > 14 && Math.random() < dt * .6) { this.smokes--; this.lob(V().copy(from).sub(c.pos()).setLength(Math.min(9, d * .4)).add(c.pos()), 'smoke'); }
     if (!out && this.nades > 0 && (this.nadeT = (this.nadeT || rand(1, 3)) - dt) <= 0) { this.nadeT = rand(2.5, 5); if (d > 10 && d < 27 && this.lost < 7 && (this.lost > 1.2 || Math.random() < .3)) this.lob(from); }
     return true;
   },
@@ -68,27 +69,32 @@ export const Tactics = {
   care(dt) { const c = this.c; if (!c.aid && (this.careT = (this.careT || 0) - dt) <= 0) { this.careT = 1; if (c.bleeding > .06 || c.body.best(c.med)) c.autoAid(); } },
 
   // A grenade over the top. The arm is the same one the player throws with
-  lob(at) {
+  lob(at, type = 'frag') {
     const c = this.c, G = this.game, s = 'L'; if (c.hands.L.item || !c.handOk('L') || c.acts.length || c.brace || this.throwing) return; if (this.mates().some(o => o.pos().distanceTo(at) < 8) || G.chars.some(o => o.team === 2 && o.pos().distanceTo(at) < 8)) return;
-    this.nades--; G.voice(c, 'nade'); c.take(new Item(G, 'nade', 'frag', c.at('hand' + s, 0, 0, 0)), s); this.throwing = { t: .75, at: V(at.x, at.y, at.z) };
+    if (type === 'frag') { this.nades--; G.voice(c, 'nade'); } c.take(new Item(G, 'nade', type, c.at('hand' + s, 0, 0, 0)), s); this.throwing = { t: .75, at: V(at.x, at.y, at.z) };
   },
   throwStep(dt) {
     const T = this.throwing, c = this.c, G = this.game, h = c.hands.L; T.t -= dt; if (!h.item || h.item.kind !== 'nade' || c.surrender) { this.throwing = null; return; } c.ctl.crouch = false; const p = c.eye, d = Math.hypot(T.at.x - p.x, T.at.z - p.z), yaw = Math.atan2(-(T.at.x - p.x), -(T.at.z - p.z)); c.yaw += clamp(angDiff(yaw, c.yaw), -dt * 7, dt * 7); if (T.t < .45) h.wind = 1;
     if (T.t <= 0) { this.throwing = null; const it = h.item, o = V().copy(p).addScaledVector(c.flat, .55); o.y += .22; c.throwItem('L'); it.body.setTranslation(o, true); G.phys.snap(it.body); const fl = clamp(d / 13, .7, 1.9), e = d * .045; it.body.setLinvel(V((T.at.x + rand(-e, e) - o.x) / fl, (T.at.y + .1 - o.y) / fl + 4.905 * fl, (T.at.z + rand(-e, e) - o.z) / fl), true); this.phase = 'hide'; this.phaseT = 2; }
   },
   // Live grenade about? Get away from it
-  dodge() { const p = this.c.pos(); for (const i of this.game.items) if (i.kind === 'nade' && i.fuse != null && !i.holder && !i.boom) { const t = i.body.translation(), d = Math.hypot(t.x - p.x, t.z - p.z); if (d < 5.5) return [(p.x - t.x) / (d || 1), (p.z - t.z) / (d || 1)]; } return null; },
+  dodge() { const p = this.c.pos(), m = this.game.gadgets.danger(p); if (m) return m; for (const i of this.game.items) if (i.kind === 'nade' && i.type !== 'smoke' && i.fuse != null && !i.holder && !i.boom) { const t = i.body.translation(), d = Math.hypot(t.x - p.x, t.z - p.z); if (d < 5.5) return [(p.x - t.x) / (d || 1), (p.z - t.z) / (d || 1)]; } return null; },
 
   // ---- giving up ----
-  // Nobody has to shout. It builds up while things are hopeless, and how much a person can take differs a great deal
+  // Rare on purpose. Being shot at makes people duck, not quit: it takes a gun in the face with nothing left to answer it, or being
+  // badly hurt, alone and out of rounds all at once. More than half of them never do, whatever happens
+  hopeless() {
+    const c = this.c, alone = this.mates().filter(o => o.pos().distanceTo(c.pos()) < 34).length === 0, hurt = clamp((66 - c.blood) / 30, 0, 1) + (c.legsOut === 2 ? .5 : c.legsOut ? .25 : 0) + (c.hp.armR <= 0 ? .5 : 0) + Math.max(0, c.body.felt - .5) * .5, dry = !c.gun || !c.gun.chambered && !(c.spare[c.gun.type]?.length || c.loose[c.gun.type] || c.gun.mag) && !c.slots[2];
+    return { alone, hurt, dry };
+  },
+  stubborn() { return this.nerve > [0, .56, .92][this.game.opt.yield ?? 1]; },
   waver(dt) {
-    const c = this.c, G = this.game; if (G.mode === 'homicide' || c.team > 1 || c.surrender || c.cuffed || !c.conscious || G.over || c.immortal) return;
+    const c = this.c, G = this.game; if (G.mode === 'homicide' || c.team > 1 || c.surrender || c.cuffed || !c.conscious || G.over || c.immortal || c.ride || this.stubborn()) return;
     if ((this.wavT = (this.wavT || 0) - dt) > 0) return; this.wavT = .25; const foes = G.chars.filter(o => G.foes(c, o) && o.alive && o.conscious && !o.surrender && !o.cuffed && o.state === 'up'); let by = null, near = 0;
-    for (const o of foes) { const g = o.gun; if (!g || g.def.melee) continue; const d = o.eye.distanceTo(c.eye), to = V().subVectors(c.parts.chest.p, o.eye).normalize(); if (d < 11 && o.fwd.dot(to) > .982 && this.sees(o)) { const ready = c.gun && c.gun.chambered && !c.acts.length && c.state === 'up' && !c.stagger, mine = ready && c.fwd.dot(V().subVectors(o.parts.chest.p, c.eye).normalize()) > .93, v = (mine ? .16 : 1.05) * (d < 5 ? 1.25 : 1); if (v > near) { near = v; by = o; } } }
-    const alone = this.mates().filter(o => o.pos().distanceTo(c.pos()) < 28).length === 0, hurt = clamp((82 - c.blood) / 40, 0, 1) + (c.legsOut ? .5 : 0) + (c.hp.armR <= 0 ? .5 : 0) + c.body.felt * .35, dry = !c.gun || !c.gun.chambered && !(c.spare[c.gun.type]?.length || c.loose[c.gun.type]), pin = Math.max(0, c.supp - .72);
-    // Nerve decides the pace, and the last sixth never do
-    const push = near * (.5 + hurt * .5 + (alone ? .35 : 0) + (dry ? .5 : 0)) + pin * (.12 + (alone ? .4 : 0) + hurt * .55 + (dry ? .4 : 0)) + (alone && hurt > .8 ? .08 : 0) + (dry && foes.length && this.lost < 5 ? .12 : 0);
-    this.fold = clamp((this.fold || 0) + (push > .05 ? push * .25 : -.06), 0, 9); if (this.nerve > .9) return; if (this.fold > .75 + this.nerve * 3.3) { this.fold = 0; const who = by || foes.sort((a, b) => a.pos().distanceTo(c.pos()) - b.pos().distanceTo(c.pos()))[0] || G.player; G.yieldUp(c, who, true); }
+    for (const o of foes) { const g = o.gun; if (!g || g.def.melee || !g.chambered) continue; const d = o.eye.distanceTo(c.eye), to = V().subVectors(c.parts.chest.p, o.eye).normalize(); if (d < 7 && o.fwd.dot(to) > .985 && this.sees(o)) { const v = d < 3.5 ? 1 : .7; if (v > near) { near = v; by = o; } } }
+    const { alone, hurt, dry } = this.hopeless(), beaten = (dry ? .7 : 0) + hurt * .6 + (alone ? .2 : 0) + (c.state === 'down' ? .3 : 0) - (c.gun?.chambered && !c.stagger ? .35 : 0), pin = c.supp > 1 && alone && hurt > .6 && dry ? .35 : 0;
+    const push = near * Math.max(0, beaten) + pin; this.fold = clamp((this.fold || 0) + (push > .05 ? push * .25 * (G.opt.yield === 2 ? 2.2 : 1) : -.05), 0, 9);
+    if (this.fold > 1.5 + this.nerve * 3) { this.fold = 0; const who = by || foes.sort((a, b) => a.pos().distanceTo(c.pos()) - b.pos().distanceTo(c.pos()))[0] || G.player; G.yieldUp(c, who, true); }
   },
   // Somebody has their hands up and nothing else is going on
   collect(dt) {
@@ -99,7 +105,7 @@ export const Tactics = {
   frontGoal() {
     const c = this.c, G = this.game, F = G.battle.flags, t = c.team; if (!F.length) return null; let f = F[this.flag ?? 0]; const done = x => x.own === t && x.side === t && x.up > .9 && !x.near[1 - t];
     if (done(f) && Math.random() < (this.role === 'guard' ? .05 : .4)) { const o = F.filter(x => !done(x)); if (o.length) { f = o.sort((a, b) => Math.hypot(a.x - c.pos().x, a.z - c.pos().z) - Math.hypot(b.x - c.pos().x, b.z - c.pos().z))[Math.random() < .7 ? 0 : o.length - 1]; this.flag = F.indexOf(f); } }
-    const foe = V((t ? -1 : 1) * 60, 0, f.z), s = Math.random() < .75 && this.pickFlagSpot(f, foe); return s ? [s.x, s.z] : [f.x + rand(-6, 6), f.z + rand(-6, 6)];
+    const foe = V((t ? -1 : 1) * 130, 0, f.z), s = Math.random() < .75 && this.pickFlagSpot(f, foe); return s ? [s.x, s.z] : [f.x + rand(-6, 6), f.z + rand(-6, 6)];
   },
   pickFlagSpot(f, foe) { let best = null, bs = -1e9; for (const s of this.game.map.covers) { const l = Math.hypot(s.x - f.x, s.z - f.z); if (l > 8.5) continue; const dx = foe.x - s.x, dz = foe.z - s.z, v = (dx * s.nx + dz * s.nz) / Math.hypot(dx, dz) * 3 + rand(4) + (s.end ? 1 : 0); if (v > bs && !this.game.bots.some(b => b !== this && b.goal && Math.hypot(b.goal[0] - s.x, b.goal[1] - s.z) < 1.5)) { bs = v; best = s; } } return best; },
 };

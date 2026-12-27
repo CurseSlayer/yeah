@@ -29,7 +29,7 @@ export function glass(d) {
   else m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), dotMat(o.holo));
   m.position.set(0, o.y, o.z); m.o = o; m.renderOrder = 3; return m;
 }
-const _m = new THREE.Matrix4(), _p = V(), _q = Q(), _e = V();
+const _m = new THREE.Matrix4(), _p = V(), _q = Q(), _e = V(), _r = Q(), Z = V(0, 0, 1);
 
 export class Optics {
   constructor(game) { this.game = game; this.rt = new THREE.WebGLRenderTarget(640, 640, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera(10, 1, .9, 420); this.power = 6; }
@@ -41,8 +41,16 @@ export class Optics {
   // Mouse movement slows down with the picture, so a hand's width covers the same distance on the glass
   slow(g, ads) { return ads ? clamp(1.5 / this.mag(g), .13, .8) : 1; }
 
+  // Aimed, the sight sits square in front of the eye. The arms get it nearly there; this takes out the last millimetres and any roll
+  // of the picture. The barrel keeps its direction, so what the dot covers is still what gets hit.
+  square(p, g) {
+    const k = clamp((p.adsV - .35) / .5, 0, 1) * (g.two || !g.def.two ? 1 : 0) * (p.acts.length ? 0 : 1) * (1 - clamp(p.stagger, 0, 1) * .8) * (p.state === 'up' || p.armsLive ? 1 : 0); this.fix = lerp(this.fix || 0, k, k ? .25 : .5); if (this.fix < .01) return;
+    const G = this.game, m = g.group, iq = _q.copy(m.quaternion).invert(), up = _e.set(0, 1, 0).applyQuaternion(G.cam.quaternion).applyQuaternion(iq), roll = clamp(Math.atan2(-up.x, up.y), -.5, .5) * this.fix * .94;
+    m.quaternion.multiply(_r.setFromAxisAngle(Z, roll)); const e = _e.copy(G.cam.position).sub(m.position).applyQuaternion(iq.copy(m.quaternion).invert()); e.y -= g.def.sight; e.z = 0; if (e.lengthSq() > .0064) e.setLength(.08); e.multiplyScalar(this.fix * .94).applyQuaternion(m.quaternion); m.position.add(e); m.updateMatrixWorld();
+    for (const s of ['R', 'L']) { const h = p.hands[s], hm = p.parts['hand' + s]; if (h.item === g || (g.two && !h.item)) { hm.mesh.position.add(e); hm.mesh.updateMatrixWorld(); } }
+  }
   frame(dt) {
-    const G = this.game, p = G.player, me = p?.gun, scene = G.scene; this.live = false;
+    const G = this.game, p = G.player, me = p?.gun, scene = G.scene; this.live = false; if (me && p.alive && !G.fpv && !me.def.melee && !me.def.tool) this.square(p, me); else this.fix = 0;
     for (const it of G.items) { const m = it.lens; if (!m || it.stowed) continue; const u = m.material.uniforms, near = it === me && p.adsV > .25 && p.alive && !G.fpv; m.updateWorldMatrix(true, false); u.inv.value.copy(m.matrixWorld).invert(); u.px.value = 2 * TAN(G.cam.fov * Math.PI / 360) / G.post.rt.height; if (u.on) u.on.value = 0; if (!near) continue; if (!m.o.mag) { u.zero.value = 0; continue; } this.live = true; this.view(it, m, u, p, dt); }
     G.post.u.tube.value = lerp(G.post.u.tube.value, this.live && p.adsV > .7 ? 1 : 0, Math.min(1, dt * 9));
   }

@@ -1,12 +1,12 @@
-// The battlefield mode: two sides, three flags, and a number of people each side can afford to lose.
+// The battlefield mode: two sides, five flags, and a number of people each side can afford to lose.
 import { V, clamp, rand, pick } from './physics.js';
 import { FLAGS } from './field.js';
 
 export const SIDES = ['Army', 'Militia'], SIZE = 6, POOL = 45;
-const KIT = [['rifle', 'burst', 'belt', 'marksman', 'carbine', 'thumper'], ['battle', 'lmg', 'brick', 'hunter', 'drum', 'heavyrifle']], REACH = 9;
+const KIT = [['rifle', 'burst', 'saw', 'marksman', 'carbine', 'thumper', 'belt', 'kolibri'], ['battle', 'lmg', 'truba', 'orlov', 'drum', 'heavyrifle', 'brick', 'hunter']], REACH = 9;
 
 export class Battle {
-  constructor(game) { this.game = game; this.flags = []; this.pool = [POOL, POOL]; this.queue = []; }
+  constructor(game) { this.game = game; document.getElementById('flags').replaceChildren(...FLAGS.map(f => { const e = document.createElement('i'); e.textContent = f.k; return e; })); this.flags = []; this.pool = [POOL, POOL]; this.queue = []; }
   start(lead, human) {
     const G = this.game; this.pool = [POOL, POOL]; this.queue = []; this.drain = 0; this.kitN = [0, 3]; this.flags = FLAGS.map(f => ({ ...f, own: -1, side: -1, up: 0, near: [0, 0] })); this.look();
     G.hud.announce('Take the flags', 3); G.set('goal', 'Stand by a flag to take it. The side holding more of them wears the other down');
@@ -15,15 +15,20 @@ export class Battle {
     G.scoreText(); G.audio.at('whistle', G.player?.eye || G.cam.position, .35);
   }
   facing(t) { return t ? Math.PI / 2 : -Math.PI / 2; }
-  line(t, i) { return [(t ? 1 : -1) * (61 + (i % 2) * 2.4), -11 + i * 4.2]; } // drawn up behind their own trench
+  line(t, i) { return [(t ? 1 : -1) * (128 + (i % 2) * 2.4), -9 + i * 3.6]; } // drawn up at the camp, next to the cars
   bot(t, at, i) {
     const G = this.game, k = KIT[t][this.kitN[t]++ % KIT[t].length], c = G.spawn(t, at[0], at[1], this.facing(t), { gun: k, skill: rand(.75, 1.05), role: 'roam', side: pick(['pistol', 'veteran', 'machine']) }); if (!c) return null;
-    c.bot.flag = i % 3; c.bot.mate = i === 0; c.bot.nades = Math.random() < .7 ? 1 + (Math.random() * 2 | 0) : 0; return c;
+    c.bot.flag = this.pick(t, i); c.bot.mate = i === 0; c.bot.nades = Math.random() < .7 ? 1 + (Math.random() * 2 | 0) : 0; c.bot.smokes = Math.random() < .5 ? 1 : 0; if (Math.random() < .22) G.gadgets.smoke(c, true); return c;
   }
   // Fresh people come up behind the line, or at a flag their side holds with nobody hostile near it
   entry(t) {
-    const s = t ? 1 : -1, safe = this.flags.filter(f => f.own === t && !f.near[1 - t] && f.side === t && !this.game.chars.some(c => c.alive && c.team !== t && Math.hypot(c.pos().x - f.x, c.pos().z - f.z) < 34)); if (safe.length && Math.random() < .5) { const f = pick(safe); return [f.x + s * rand(8, 13), f.z + rand(-6, 6)]; }
-    return [s * rand(58, 66), rand(-14, 14)];
+    const s = t ? 1 : -1, safe = this.flags.filter(f => f.own === t && !f.near[1 - t] && f.side === t && !this.game.chars.some(c => c.alive && c.team !== t && Math.hypot(c.pos().x - f.x, c.pos().z - f.z) < 34)); if (safe.length && Math.random() < .6) { const f = pick(safe); return [f.x + s * rand(8, 13), f.z + rand(-6, 6)]; }
+    const home = this.flags[t ? 4 : 3]; return [s * (home.own === t ? rand(108, 115) : rand(126, 134)), rand(-11, 11)];
+  }
+  // Where the next one goes: first everybody to their own share, later wherever something is still to be won or lost
+  pick(t, i) {
+    const F = this.flags, home = t ? 4 : 3, away = t ? 3 : 4; if (i !== undefined) return [1, home, t ? 2 : 0, 1, t ? 0 : 2, home][i % 6]; const n = F.filter(f => f.own === t).length, want = F.map((f, k) => k).filter(k => (F[k].own !== t || F[k].near[1 - t]) && (k !== away || n > 2));
+    return want.length ? pick(want) : pick([0, 1, 2]);
   }
   joined(p) { const G = this.game, b = G.bots.find(b => b.c.team === p.side && b.c.alive) || G.bots.find(b => b.c.team === p.side); if (b) G.remove(b.c); this.queue.push({ t: p.side, at: .3, p }); }
   human(q) { const G = this.game, me = !G.net || q.p.n === G.net.n; for (const c of [...G.chars]) if (c.own === q.p.n && c.isHuman) G.remove(c); G.spawn(q.t, ...this.entry(q.t), this.facing(q.t), { own: q.p.n, player: true, name: q.p.name, gun: me && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee }); }
@@ -52,7 +57,7 @@ export class Battle {
     for (const q of [...this.queue]) if ((q.at -= dt) <= 0) {
       const alive = G.chars.filter(c => c.team === q.t && !c.counted).length; if (alive >= SIZE) { if (!q.p) this.queue.splice(this.queue.indexOf(q), 1); else { const b = G.bots.find(b => b.c.team === q.t); if (b) G.remove(b.c); } continue; }
       if (G.chars.length >= G.maxPeople) { const cam = G.player?.eye || G.cam.position, d = G.chars.filter(c => c.counted && (!c.isHuman || c === q.old)).sort((a, b) => b.pos().distanceTo(cam) - a.pos().distanceTo(cam))[0]; if (!d) { q.at = 1; continue; } G.remove(d); }
-      this.queue.splice(this.queue.indexOf(q), 1); if (q.p) { if (!G.net || G.net.byN(q.p.n)) this.human(q); } else this.bot(q.t, this.entry(q.t), Math.random() * 3 | 0);
+      this.queue.splice(this.queue.indexOf(q), 1); if (q.p) { if (!G.net || G.net.byN(q.p.n)) this.human(q); } else this.bot(q.t, this.entry(q.t), );
     }
     if ((this.sunk = (this.sunk || 0) - dt) < 0) { this.sunk = .5; this.raise(); }
   }

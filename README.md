@@ -1,6 +1,6 @@
 # Routine Entry
 
-A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, bolt parts onto 31 guns, patch people up organ by organ, or fight over a wide battlefield with a drone overhead. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
+A physics sandbox and shooter for the browser, in the spirit of *Garry's Mod* and its *Z-City* addon, with the wobbly bodies and two free hands of *Standard Procedures* and *Sub Rosa*. Spawn anything from a menu, go limp on purpose, bolt parts onto 41 guns, patch people up organ by organ, drive, or fight over a wide battlefield with drones overhead. It plays alone against bots or online with friends. Models and textures are generated in code, the guns are invented, and the sounds are public-domain recordings; no code or assets are taken from those games.
 
 ## Play
 
@@ -32,11 +32,13 @@ Each player's computer decides what happens to their own body, so there is no pr
 
 ## Modes
 
-- **Battlefield**: 6 against 6 over Hill 60, 190 by 140 metres of trenches, craters, woods and ruins. Stand by a flag to take it. Each side has 45 lives, and holding fewer flags drains them.
+- **Battlefield**: 6 against 6 over Hill 60, 320 by 230 metres of trenches, craters, woods, a village and a quarry, with five flags. Stand by one to take it. Each side has 45 lives, and holding fewer flags drains them. Cars wait at both ends, and mortars fire for either side.
 - **Sandbox**: `Q` opens the spawn menu with props, every weapon, attachments, armour, medicine, balls and people of different sizes. `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
 - **Homicide**: eight strangers in the works. One is a murderer with a knife, one has a revolver, and nobody is told who. Shoot an innocent and you drop the gun.
 - **Raid**: 4 against 4, first to three rounds. Play either side.
 - **Hostage**: find the captive, cut them loose, walk them to the van.
+
+Every mode can be played in the afternoon, in rain or at night: see **Time and weather** in the menu. Bots see less in rain and much less in the dark, unless you shoot, smoke or show a light.
 
 ## Controls
 
@@ -45,7 +47,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 | LMB / RMB | Right hand / left hand. With a weapon: fire or swing, or aim if the hand is on the foregrip. Empty: tap to punch, hold to reach and grab. Holding something: hold and release to throw |
 | R | Magazine out, new one, in. Hold to do the whole reload |
 | F | Rack the action, pump, work the bolt or lever, close the gun |
-| 1, 2, 3, 4 | Long gun, pistol, blade, grenade |
+| 1, 2, 3, 4, 5 | Long gun, pistol, blade, grenade, smoke grenade |
 | X, N, B | Swap hands, drop, single or automatic fire |
 | L | Laser and torch on or off |
 | WASD, Shift, C, Space | Move, run, crouch, jump |
@@ -54,18 +56,24 @@ Each player's computer decides what happens to their own body, so there is no pr
 | V | Kick |
 | Shift while aiming | Hold your breath |
 | Wheel while aiming | Turn the 8x scope between 3x and 9x |
-| J | Send up your drone, or go back to your own eyes |
+| J | Send up your scout drone, or go back to your own eyes |
+| U | Launch an FPV drone |
+| M | Battlefield and sandbox: call six mortar rounds onto the spot you are looking at |
+| O | Night vision goggles |
+| I | Light a cigarette, or put it out |
 | H | Treat your worst injury |
 | Tab | Body screen: vital signs, injuries, and everything in your medical pouch. Also works on the person in front of you |
-| E | Help the person in front of you: bandage, CPR, cut loose, cuff |
+| E | Help the person in front of you: bandage, CPR, cut loose, cuff. Or get into a car, and out again |
 | T | Shout for surrender |
 | Wheel | Extend a reaching arm, or move what the tractor beam holds |
 | Q, Z, K | Sandbox: spawn menu, undo, new body |
 | P or Esc | Pause |
 
-## The drone
+## Drones
 
-Only players have one, and not in homicide. Your body stands where you left it while you fly, so hide first.
+Only players have them, and not in homicide. Your body stands where you left it while you fly, so hide first.
+
+### Scout (`J`)
 
 | Key | What it does |
 | --- | --- |
@@ -76,7 +84,39 @@ Only players have one, and not in homicide. Your body stands where you left it w
 | Wheel | Zoom |
 | E | Fly itself home |
 
-The battery lasts under two minutes and the signal fades towards 165 metres. Bots shoot at it when they notice it, and a new one takes 40 seconds.
+The battery lasts under two minutes and the signal fades towards 260 metres. Bots shoot at it when they notice it, and a new one takes 40 seconds.
+
+### FPV (`U`)
+
+A small, fast racer with a warhead tied underneath. It bursts on whatever it hits, once it is a second or so away from you, and hurts cars as well as people. It lasts 50 seconds, and the next one takes 28.
+
+| Key | What it does |
+| --- | --- |
+| Mouse | Steer |
+| W, S, Shift | Faster, slower, flat out |
+| A, D, Space, C | Slide sideways, up and down |
+| LMB | Set it off |
+| E or U | Let it fall |
+
+## Cars
+
+There are a saloon, an open field car with a machine gun and an armoured scout car with a small cannon. `E` gets in and out.
+
+| Key | What it does |
+| --- | --- |
+| WASD, Space | Drive, handbrake |
+| X | Change seat |
+| V | See the car from outside |
+| L | Headlights |
+| LMB | Fire, in the gunner's seat |
+
+A friend nearby takes the gun while you drive. Rifles do little to the scout car: use the rocket launcher, the 12.7, grenades or an FPV drone.
+
+## Smoke, mortars and cigarettes
+
+- **Smoke** hides people from bots as well as from you, for about half a minute. You carry two.
+- **Mortar**: the first round takes six seconds to come down, and the next call takes over a minute. Bots on both sides call them too, on people who stay in one place.
+- **Cigarettes** steady the hands and the nerves for a while, cost a little breath, and glow in the dark.
 
 ## Health
 
@@ -103,7 +143,7 @@ The numbers are tuned for a game. This is not medical advice.
 
 - **Size**: everybody has their own height and build. Heavy people are harder to knock down and bleed out more slowly, but run and turn slowly. Choose your own under **Body and armour**.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
-- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. **Options** has a setting for less gore, or none.
+- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. Blasts, close shotgun hits, the axe and the heaviest rounds take limbs and heads off. **Options** has a setting for less gore, or none.
 - **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
 - **Armour** stops a set number of hits, shown next to your body in the corner. A stopped round still hurts. Pick up a vest or helmet to wear it; the old one drops.
 
@@ -120,7 +160,7 @@ Glancing or weak hits use up less than a whole one, and hard ones more.
 
 ## Guns
 
-All 31 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
+All 41 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
 
 | Gun | Type |
 | --- | --- |
@@ -155,6 +195,16 @@ All 31 are made up, with ordinary calibres and mechanisms. Load them the way the
 | Dubrava 12 double shotgun | Two long barrels, breaks open to load |
 | Tuman 40 grenade launcher | One round that bursts where it lands |
 | Rys 38 short revolver | Five rounds and two inches of barrel |
+| Orlov 44 self-loader | 7.6 mm, eight rounds as fast as you can pull |
+| Kolibri 6 target rifle | 6.5 mm on a metal frame, very straight |
+| Medved 56 squad gun | 5.6 mm, eighty rounds, light enough to run with |
+| Shakal 9 night carbine | Slow heavy 9 mm with the suppressor built in |
+| Baraban 12 street gun | 12 bore, twelve shells in a clockwork drum |
+| Truba 9 submachine gun | 9 mm, a pipe with a magazine in its side |
+| Halden P17 pistol | 9 mm, seventeen rounds |
+| Pchela 45 derringer | Two barrels, breaks open to load |
+| Tuman 6 rotary launcher | Six 40 mm rounds, loaded one by one |
+| Grom 84 rocket launcher | For vehicles. Hurts whoever stands behind you |
 
 Most guns take attachments, chosen on the **Guns** page or from the sandbox's spawn menu: sights (red dot, holographic, 2x, 4x, 8x), muzzles (suppressor, brake, flash hider, choke, long barrel), grips and a bipod, a laser and a torch, and extended or quick magazines. Each one changes the numbers and the model.
 
@@ -166,7 +216,7 @@ There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox 
 
 Both sides use the same rules. They fire from cover and hide again, pin people down while others go round the side, pull back when hurt, patch themselves up, throw grenades and run from yours. Near misses spoil their aim.
 
-They also have different nerve. Somebody pinned down, wounded, alone or held at gunpoint may drop their gun and give up without being told; a few never will. Do not shoot them: cuff them with `E`.
+They seldom give up. It takes a gun in the face with nothing left to answer it, or being badly hurt, alone and out of ammunition at once, and more than half never do. **Giving up** under **Options** turns it off or makes it more common. Do not shoot people who have: cuff them with `E`.
 
 ## How it works
 
@@ -180,8 +230,10 @@ They also have different nerve. Somebody pinned down, wounded, alone or held at 
 - `src/map.js`, `src/bot.js`: the level, its navigation grid, and the bots.
 - `src/field.js`, `src/battle.js`: the battlefield, and its flags, lives and reinforcements.
 - `src/tactics.js`: how the bots use cover, flank, throw grenades and give up.
-- `src/optics.js`: lenses, reticles and magnification. `src/drone.js`: the drone.
-- `src/guns.js`, `src/props.js`: the weapons, and the furniture and junk.
+- `src/optics.js`: lenses, reticles and magnification. `src/drone.js`: both drones. `src/vehicles.js`: the cars. `src/gadgets.js`: smoke, mortars, cigarettes and night vision.
+- `src/guns.js`, `src/gunmodels.js`, `src/gunkit.js`: what the weapons do, and their models. `src/props.js`: furniture and junk.
+- `src/mesh.js`, `src/surface.js`, `src/sky.js`: the modelling kit, the shader that gives cloth, steel, wood, paint and skin their grain and wear, and the sky, rain and night.
+- `src/lod.js`: draws far things with fewer triangles. If the game still runs slowly, `pace()` in `src/main.js` softens the picture until it runs smoothly.
 - `src/net.js`, `src/links.js`, `src/puppet.js`: what is sent between players, the three ways to send it, and how other players' bodies are replayed. `server.mjs` is the web server and relay.
 - `src/main.js`: rounds, input, camera, main loop.
 
@@ -196,7 +248,7 @@ npm test
 This puts three browsers into one online game and checks that they agree (`LINK=room` tests the artifact room, and `LINK=peer` tests WebRTC after `npm i --no-save peer`):
 
 ```bash
-node test/online.mjs
+node test/online.mjs            # PART=1 or PART=2 runs half of it; LINK=relay, room or peer picks the connection
 ```
 
 ## Third-party work

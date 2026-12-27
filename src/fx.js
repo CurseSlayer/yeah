@@ -37,11 +37,11 @@ export class FX {
     const cg = cs.geo(); this.caseM = inst(cg, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .8, roughness: .3 }), 90); this.cases = []; this.caseI = 0;
     this.wetSpots = [];
     // soft particles
-    const N = this.N = 420, g = new THREE.BufferGeometry(); this.pt = { p: new Float32Array(N * 3), c: new Float32Array(N * 4), s: new Float32Array(N), list: [] };
+    const N = this.N = 760, g = new THREE.BufferGeometry(); this.pt = { p: new Float32Array(N * 3), c: new Float32Array(N * 4), s: new Float32Array(N), list: [] };
     g.setAttribute('position', new THREE.BufferAttribute(this.pt.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.pt.c, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.pt.s, 1));
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 700 } },
-      vertexShader: 'attribute vec4 col;attribute float size;varying vec4 vC;varying float vR;uniform float h;void main(){vC=col;vR=col.r*37.+col.g*91.+float(gl_VertexID)*1.7;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*h/-m.z,h*.9);gl_Position=projectionMatrix*m;}',
-      fragmentShader: 'varying vec4 vC;varying float vR;void main(){vec2 q=gl_PointCoord-.5;float s=sin(vR),c=cos(vR);q=mat2(c,-s,s,c)*q;if(max(abs(q.x),abs(q.y))>.35)discard;float a=vC.a;if(a<.004)discard;gl_FragColor=vec4(vC.rgb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+      vertexShader: 'attribute vec4 col;attribute float size;varying vec4 vC;varying float vR,vS;uniform float h;void main(){vC=col;vS=smoothstep(.01,.035,size);vR=col.r*37.+col.g*91.+float(gl_VertexID)*1.7;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*h/-m.z,h*.9);gl_Position=projectionMatrix*m;}',
+      fragmentShader: 'varying vec4 vC;varying float vR,vS;float h2(vec2 p){return fract(sin(dot(floor(p),vec2(12.9,78.2)))*43758.5);}float n2(vec2 p){vec2 f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(p),h2(p+vec2(1,0)),f.x),mix(h2(p+vec2(0,1)),h2(p+1.),f.x),f.y);}void main(){vec2 q=gl_PointCoord-.5;float s=sin(vR),c=cos(vR);q=mat2(c,-s,s,c)*q;float r=length(q)*2.;if(r>1.)discard;float w=n2(q*5.+vR)*.65+n2(q*11.+vR)*.35;float a=vC.a*mix(1.,smoothstep(1.,.2,r+(w-.5)*.9)*1.15,vS);if(a<.004)discard;gl_FragColor=vec4(vC.rgb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     this.points.frustumCulled = false; this.points.renderOrder = 5; sc.add(this.points);
     this.flashL = new THREE.PointLight('#ffb765', 0, 11, 1.6); sc.add(this.flashL);
     const ft = canvasTex(128, (x, S) => { const c = S / 2; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + rand(.4), l = c * rand(.55, 1); x.save(); x.translate(c, c); x.rotate(a); const gr = x.createLinearGradient(0, 0, l, 0); gr.addColorStop(0, 'rgba(255,244,205,1)'); gr.addColorStop(1, 'rgba(255,120,20,0)'); x.fillStyle = gr; x.beginPath(); x.moveTo(0, -8); x.lineTo(l, 0); x.lineTo(0, 8); x.fill(); x.restore(); } });
@@ -90,7 +90,7 @@ export class FX {
   spray(at, dir, n) { this.blood(at, dir, n, 5.5); const h = this.game.phys.cast(at, dir, 3.2, STATIC); if (h && this.game.gore) this.splat(V().copy(at).addScaledVector(dir, h.t), h.n, rand(.35, .7) * (1.2 - h.t * .2)); }
   drop(at, v, rate) { this.addDrop(at, v, .004 + Math.min(.006, rate * .0015)); }
   gibs(at, dir, n) { for (let i = 0; i < n; i++) this.addDrop(at, V(dir.x, dir.y, dir.z).multiplyScalar(rand(1, 3)).add({ x: rand(-1.5, 1.5), y: rand(.5, 3), z: rand(-1.5, 1.5) }), rand(.014, .028)); }
-  particle(p, v, s0, s1, life, color, a, drag = 1.5, rise = 0, add) { if (this.pt.list.length < this.N) this.pt.list.push({ p: V(p.x, p.y, p.z), v, s0, s1, life, t: 0, c: new THREE.Color(color), a, drag, rise }); }
+  particle(p, v, s0, s1, life, color, a, drag = 1.5, rise = 0) { if (this.pt.list.length < this.N) { const c = new THREE.Color(color); if (!(c.r > .7 && c.b < .5 * c.r)) c.multiplyScalar(this.game.dark ? .07 : this.game.wet ? .6 : 1); this.pt.list.push({ p: V(p.x, p.y, p.z), v, s0, s1, life, t: 0, c, a, drag, rise }); } } // smoke takes the light of the hour, fire makes its own
   puff(at, n, k, color) { for (let i = 0; i < k; i++) this.particle(at, V(n.x, n.y, n.z).multiplyScalar(rand(.4, 2.2)).add({ x: rand(-.4, .4), y: rand(-.1, .6), z: rand(-.4, .4) }), .04, rand(.25, .5), rand(.4, .9), color, .5, 4); }
   impact(p, n, surf, dir, isStatic) {
     const C = { metal: '#8d8f90', wood: '#8a6a48', dirt: '#5e5344', rubber: '#333' }[surf] || '#b9b4aa';
@@ -107,12 +107,15 @@ export class FX {
     const q = Q().copy(g.body.rotation()), p = g.world(g.def.eject), v = V(rand(1.4, 2.4), rand(1, 1.9), rand(0, .7)).applyQuaternion(q).add(g.v || V());
     const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.round === 'shell' || g.def.shellGun ? 1.9 : g.def.speed > 600 ? 1.05 + (g.def.dmg > 60 ? .3 : 0) : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
   }
-  explosion(p) {
-    this.flashL.position.copy(p).y += .5; this.flashL.intensity = 160;
-    for (let i = 0; i < 26; i++) this.particle(p, V(rand(-5, 5), rand(1, 7), rand(-5, 5)), .3, rand(1.4, 2.8), rand(.8, 2.4), i % 3 ? '#4a4641' : '#8d857a', .6, 2.6, .5);
-    for (let i = 0; i < 14; i++) this.particle(p, V(rand(-4, 4), rand(1, 5), rand(-4, 4)), .5, .1, rand(.1, .28), '#ffb347', .95, 2);
-    for (let i = 0; i < 30; i++) this.particle(p, V(rand(-14, 14), rand(2, 13), rand(-14, 14)), .04, .01, rand(.3, .8), '#ffd27a', 1, .6, -9);
-    const h = this.game.phys.cast(v2.copy(p).add({ x: 0, y: .2, z: 0 }), { x: 0, y: -1, z: 0 }, 1.5, STATIC); if (h) for (let i = 0; i < 3; i++) this.decal(this.holes, V(p.x, p.y + .2 - h.t, p.z), h.n, rand(1.4, 2.2), rand(1.4, 2.2));
+  // Flash and fireball, then earth thrown up in a column, a skirt of dust along the ground, and smoke that hangs about
+  explosion(p, big = 1) {
+    const b = Math.sqrt(big); this.flashL.position.copy(p).y += .5; this.flashL.intensity = 190 * big; this.flashL.distance = 11 + 9 * big; const h = this.game.phys.cast(v2.copy(p).add({ x: 0, y: .2, z: 0 }), { x: 0, y: -1, z: 0 }, 1.8, STATIC), soil = this.game.post?.war && h ? '#4d4030' : '#6f695f';
+    for (let i = 0; i < 16; i++) this.particle(p, V(rand(-5, 5), rand(1, 6), rand(-5, 5)).multiplyScalar(b), .6 * b, rand(1.1, 1.9) * b, rand(.09, .26), i % 2 ? '#ffb347' : '#ffd890', .95, 4); for (let i = 0; i < 9; i++) this.particle(p, V(rand(-2, 2), rand(2, 5), rand(-2, 2)), .7 * b, rand(1.4, 2.2) * b, rand(.3, .6), '#d9571c', .55, 3, 1);
+    for (let i = 0; i < 22 * b; i++) { const a = rand(6.283), s = rand(.4, 2.2); this.particle(p, V(Math.cos(a) * s, rand(5, 13) * b, Math.sin(a) * s), .25, rand(.7, 1.5) * b, rand(.7, 1.5), i % 3 ? soil : '#2f2a22', .8, 1.7, -7); } // the column
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + rand(.3), s = rand(5, 9) * b; this.particle(p, V(Math.cos(a) * s, rand(.2, 1), Math.sin(a) * s), .4, rand(1.6, 2.6) * b, rand(1.1, 2.4), i % 2 ? '#8d8371' : soil, .42, 3, .15); }
+    for (let i = 0; i < 14 * b; i++) this.particle(p, V(rand(-1.6, 1.6), rand(1, 4.5), rand(-1.6, 1.6)), .8, rand(2.2, 3.8) * b, rand(2.4, 5), i % 3 ? '#4a4641' : '#6b655b', .4, 1.4, .35);
+    for (let i = 0; i < 26; i++) this.particle(p, V(rand(-14, 14), rand(2, 13), rand(-14, 14)), .03, .01, rand(.25, .7), '#ffd27a', 1, .6, -9); for (let i = 0; i < 16; i++) this.particle(p, V(rand(-8, 8), rand(4, 12), rand(-8, 8)), rand(.03, .06), .03, rand(.9, 1.7), '#2f2a22', 1, .25, -9.8);
+    if (h) for (let i = 0; i < 4; i++) this.decal(this.holes, V(p.x + rand(-.3, .3), p.y + .2 - h.t, p.z + rand(-.3, .3)), h.n, rand(1.6, 2.6) * b, rand(1.6, 2.6) * b);
   }
   glass(p, n, w, h) { for (let i = 0; i < 34; i++) this.particle(V(p.x + (Math.abs(n.z) > .5 ? rand(-w, w) / 2 : 0), p.y + rand(-h, h) / 2, p.z + (Math.abs(n.x) > .5 ? rand(-w, w) / 2 : 0)), V(n.x * rand(.5, 3) + rand(-.5, .5), rand(-1, 1), n.z * rand(.5, 3) + rand(-.5, .5)), .03, .03, rand(.4, .9), '#cfe3e2', .8, .1, -9); }
 

@@ -1,9 +1,11 @@
 // "Works No. 4": a shut-down machine shop, its yard and its ball court. Also builds the navigation grid.
 import * as THREE from 'three';
 import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, rand, clamp } from './physics.js';
-import { Kit, merge, paint, loft } from './mesh.js';
+import { Kit, merge, paint, loft, PAINTED, METAL, POLY, GLOSS, PLAIN } from './mesh.js';
 import { Item } from './items.js';
 import { propShape } from './props.js';
+import { surfaced, grain, BUMP } from './surface.js';
+import { Vehicle, saloon, wheel, lamp } from './vehicles.js';
 
 export const B = { x0: -15, x1: 15, z0: -16, z1: 4, h: 3.4 }; // building bounds
 export const EXTRACT = V(-19.5, 0, 17.5);
@@ -15,7 +17,7 @@ export function patchShaders() {
     vec2 hd = abs(wp.xz - vec2(0., -6.)) - vec2(15., 10.);
     float inside = (1. - smoothstep(-1.6, .1, max(hd.x, hd.y))) * step(wp.y, 3.45), low = smoothstep(-.02, .5, wp.y);
     #ifdef USE_FOG
-    if (fogNear > 30.) { inside = 0.; low = 1.; } // out on the battlefield there is no works to be inside of
+    if (fract(fogNear) > .25) { inside = 0.; low = 1.; } // out on the battlefield there is no works to be inside of
     #endif
     float occ = mix(1., .66, inside) * mix(.62, 1., low);
     occ *= mix(1., mix(1., .72, smoothstep(2.7, 3.4, wp.y)), inside);
@@ -42,7 +44,13 @@ function materials() {
   M.metal = std(tex(256, (g, S) => { g.fillStyle = '#7f8785'; g.fillRect(0, 0, S, S); speck(g, S, 300, ['#5e6462', '#9da5a2', '#6a4a30'], 1, 8, .25); }), 1.5, { roughness: .55, metalness: .5 });
   M.corr = std(tex(256, (g, S) => { for (let i = 0; i < S; i++) { const l = 128 + 52 * Math.sin(i / S * 6.283 * 6); g.fillStyle = `rgb(${l},${l},${l})`; g.fillRect(i, 0, 1, S); } speck(g, S, 70, ['#7a4a2a', '#3a2a20'], 2, 9, .3); }), 1.4, { roughness: .6, metalness: .35, vertexColors: true });
   M.ceil = std(tex(256, (g, S) => { g.fillStyle = '#bdbbb0'; g.fillRect(0, 0, S, S); speck(g, S, 60, ['#8b7a55', '#d9d6ca'], 6, 34, .14); g.strokeStyle = 'rgba(60,58,50,.5)'; g.strokeRect(0, 0, S, S); }), 1.5);
-  M.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, metalness: .08 }); M.paint.userData.size = 1;
+  // Pantiles in rows, lime render that has come off in patches, and old upright boards
+  M.tiles = std(tex(512, (g, S) => { const n = 8, m = 10, h = S / n, w = S / m; g.fillStyle = '#3a221a'; g.fillRect(0, 0, S, S); for (let r = 0; r < n; r++) for (let c = 0; c < m; c++) { const l = rand(24, 38), x = c * w, gr = g.createLinearGradient(x, 0, x + w, 0), H = rand(8, 18), a = rand(24, 42); gr.addColorStop(0, `hsl(${H} ${a}% ${l * .55}%)`); gr.addColorStop(.35, `hsl(${H} ${a}% ${l * 1.25}%)`); gr.addColorStop(.75, `hsl(${H} ${a}% ${l * .85}%)`); gr.addColorStop(1, `hsl(${H} ${a}% ${l * .4}%)`); g.fillStyle = gr; g.beginPath(); g.moveTo(x + 1, r * h); g.lineTo(x + w - 1, r * h); g.lineTo(x + w - 1, r * h + h * .82); g.quadraticCurveTo(x + w / 2, r * h + h * 1.04, x + 1, r * h + h * .82); g.fill(); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, r * h, w, h * .12); } speck(g, S, 420, ['#5c6a3c', '#8b9270', '#2a1a14'], 1, 9, .4); }), 2.2);
+  M.stucco = std(tex(1024, (g, S) => { g.fillStyle = '#a9a08c'; g.fillRect(0, 0, S, S); speck(g, S, 420, ['#968c76', '#bcb39e', '#847c6a'], 8, 60, .2); for (let i = 0; i < 7; i++) { const x = rand(S), y = rand(S), r = rand(30, 95); g.save(); g.beginPath(); const ph = rand(6), p2 = rand(6); for (let j = 0; j < 70; j++) { const a = j / 70 * 6.283, d = r * (.85 + .2 * Math.sin(a * 2 + ph) + .13 * Math.sin(a * 5 + p2) + rand(-.03, .03)); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * .8); } g.closePath(); g.strokeStyle = '#c6bda8'; g.lineWidth = 4; g.stroke(); g.clip(); g.fillStyle = '#77695a'; g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4); for (let q = -8; q < 9; q++) for (let c = -5; c < 6; c++) { g.fillStyle = `hsl(${rand(8, 18)} ${rand(24, 38)}% ${rand(28, 40)}%)`; g.fillRect(x + c * 46 + (q & 1 ? 23 : 0), y + q * 17, 43, 14); } g.restore(); } cracks(g, S, 12, 'rgba(60,50,38,.7)', 2.4); for (let i = 0; i < 9; i++) { const x = rand(S), gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(60,52,40,.3)'); gr.addColorStop(1, 'rgba(60,52,40,0)'); g.fillStyle = gr; g.fillRect(x, 0, rand(10, 60), S); } for (let i = 0; i < 9; i++) { const x = rand(S), y = rand(S), r = rand(2, 5); g.fillStyle = '#bdb5a2'; g.beginPath(); g.arc(x, y, r * 1.8, 0, 7); g.fill(); g.fillStyle = '#4d4438'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } speck(g, S, 5000, ['#8d8570', '#d8cfb8', '#6f6653'], .6, 2, .5); }), 3.2);
+  M.boards = std(tex(512, (g, S) => { const n = 7, w = S / n; for (let i = 0; i < n; i++) { const l = rand(24, 36); g.fillStyle = `hsl(30 ${rand(10, 22)}% ${l}%)`; g.fillRect(i * w, 0, w, S); for (let k = 0; k < 34; k++) { g.strokeStyle = `rgba(${Math.random() < .6 ? '20,14,8' : '190,175,150'},${rand(.08, .3)})`; g.lineWidth = rand(.6, 2.4); const x = i * w + rand(w); g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rand(-5, 5), S * .3, x + rand(-5, 5), S * .6, x, S); g.stroke(); } g.fillStyle = '#0d0a07'; g.fillRect(i * w, 0, 4, S); for (const y of [40, S - 60]) { g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(i * w + w / 2, y, 3, 0, 7); g.fill(); g.fillStyle = 'rgba(60,30,14,.35)'; g.fillRect(i * w + w / 2 - 2, y, 4, 40); } } }), 1.5);
+  // The pictures stand out of the wall a little, and have finer grain when you are close
+  for (const [k, h, s] of [['brick', -.006, 7], ['plaster', .003, 5], ['concrete', .005, 7], ['floor', .0015, 5], ['asphalt', .008, 14], ['clay', .004, 9], ['panel', .004, 5], ['dirt', .012, 9], ['wood', .003, 4], ['tiles', .02, 5], ['stucco', .007, 7], ['boards', .008, 5], ['ceil', .001, 4], ['corr', .012, 4]]) { const dt = { value: grain() }; M[k].onBeforeCompile = q => { q.uniforms.dtl = dt; q.fragmentShader = 'uniform sampler2D dtl; float rH=0.;\n' + q.fragmentShader.replace('varying vec3 vViewPosition;', BUMP).replace('#include <map_fragment>', `#include <map_fragment>\n { vec4 d=texture2D(dtl,vMapUv*${s.toFixed(1)}), e=texture2D(dtl,vMapUv*.37+.2); rH=(dot(diffuseColor.rgb,vec3(.33))${h < 0 ? '*-1.' : ''}+d.r*.25)*${Math.abs(h).toFixed(4)}; diffuseColor.rgb*=.8+.22*d.r+.24*e.a; }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=bumped(normal,rH,faceDirection);'); }; M[k].customProgramCacheKey = () => 'wall' + k; }
+  M.paint = surfaced(new THREE.MeshStandardMaterial({ vertexColors: true })); M.paint.userData.size = 1;
   M.glow = new THREE.MeshBasicMaterial({ color: '#eafff2' });
   M.glass = new THREE.MeshStandardMaterial({ color: '#a9c4c0', transparent: true, opacity: .26, roughness: .08, metalness: .1, depthWrite: false });
   return M;
@@ -90,7 +98,7 @@ export class GameMap {
   wall(axis, c, a, b, ops = [], outer = 0) {
     const T = .22, H = this.H || B.h, ext = outer ? T / 2 : 0, seg = (u0, u1, y0, y1) => {
       if (u1 - u0 < .01 || y1 - y0 < .01) return; const mid = (u0 + u1) / 2, len = u1 - u0, x = axis === 'x' ? mid : c, z = axis === 'x' ? c : mid, w = axis === 'x' ? len : T, d = axis === 'x' ? T : len;
-      if (outer) { const o = outer * T / 4; for (const [m, s] of [['brick', o], ['plaster', -o]]) this.box(m, axis === 'x' ? x : x + s, y0, axis === 'x' ? z + s : z, axis === 'x' ? w : T / 2, y1 - y0, axis === 'x' ? T / 2 : d, { ghost: true }); this.box(null, x, y0, z, w, y1 - y0, d); } else this.box('plaster', x, y0, z, w, y1 - y0, d);
+      if (outer) { const o = outer * T / 4; for (const [m, s] of [[this.skin || 'brick', o], [this.inner || 'plaster', -o]]) this.box(m, axis === 'x' ? x : x + s, y0, axis === 'x' ? z + s : z, axis === 'x' ? w : T / 2, y1 - y0, axis === 'x' ? T / 2 : d, { ghost: true }); this.box(null, x, y0, z, w, y1 - y0, d); } else this.box('plaster', x, y0, z, w, y1 - y0, d);
     };
     let u = a - ext;
     for (const o of ops.sort((p, q) => p.at - q.at)) {
@@ -125,7 +133,7 @@ export class GameMap {
   }
   reset() {
     for (const o of [...this.props, ...this.doors]) { o.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); o.body.setTranslation(o.p, true); o.body.setRotation(o.q, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true); this.phys.snap(o.body); }
-    for (const g of this.glasses) g.reset();
+    for (const g of this.glasses) g.reset(); for (const v of this.vehicles || []) v.renew();
   }
 
   build() {
@@ -200,7 +208,7 @@ export class GameMap {
     for (let i = 0; i < 11; i++) this.tree([-30, -29, 29.5, 30, 10, -12, 30, -30, -4, 21, 28][i], [28, -18, -19, -4, -20, -19.6, 2, 14, -20, -19, -12][i]);
     for (let i = 0; i < 9; i++) this.block(-58 + i * 15 + rand(-3, 3), (i % 2 ? -62 : -52), rand(11, 15), rand(15, 29)); for (let i = 0; i < 6; i++) this.block(-60 + i * 24, 72, 14, rand(14, 26)); this.block(66, -8, 12, 24, 1.571); this.block(66, 22, 14, 18, 1.571); this.block(-68, 2, 15, 26, 1.571);
     k.ycyl(1.5, 24, '#8d5744', 40, 12, -34, 1.05, 18); for (const y of [20, 22.4]) k.ycyl(1.2, .9, '#ddd8ca', 40, y, -34, 1.15, 18);
-    this.car(-2, 21.5, 1.45, '#8c8a66'); this.car(11.2, 24.6, .12, '#4d6b52'); this.car(-28.6, 9, .05, '#7b2a22');
+    new Vehicle(this, 'saloon', -2, 21.2, 1.45); new Vehicle(this, 'jeep', -20.5, 26.5, -1.3); this.car(11.2, 24.6, .12, '#4d6b52'); this.car(-28.6, 9, .05, '#7b2a22');
     // Railings round the court
     for (const [x0, z0, x1, z1] of [[27.6, 6.4, 27.6, 27.6], [12.6, 28, 27.6, 28]]) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / .22), a = x0 === x1; for (let i = 0; i <= n; i++) k.box(.025, 2.2, .025, '#1d2422', x0 + (x1 - x0) * i / n, 1.1, z0 + (z1 - z0) * i / n); for (const y of [.25, 1.1, 2.1]) k.box(a ? .04 : L, .05, a ? L : .04, '#1d2422', (x0 + x1) / 2, y, (z0 + z1) / 2); this.solid((x0 + x1) / 2, 0, (z0 + z1) / 2, a ? .08 : L, 2.2, a ? L : .08); }
     // Lamp posts
@@ -209,16 +217,16 @@ export class GameMap {
 
   sign(text, x, y, z, w, h, ry = 0) { const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const g = c.getContext('2d'); g.fillStyle = '#2b4d57'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#e4ded0'; g.font = `700 ${c.height * .66}px "PT Sans Narrow","Arial Narrow",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height * .54); g.globalAlpha = .25; speck(g, c.width, 60, ['#6b4a30', '#20343b'], 3, 16, .5); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: .7 })); m.position.set(x, y, z); m.rotation.y = ry; this.scene.add(m); }
   van(x, z, ry) {
-    const k = new Kit(), c = '#33424d', dk = '#15181b'; k.box(1.95, 1.25, 4.9, c, 0, 1.2, 0).box(1.85, .62, 3.6, c, 0, 2.02, .5).box(1.75, .55, .06, '#1d2a30', 0, 1.98, -1.42, .5).box(1.96, .2, 4.92, '#d5d6d2', 0, 1.35, 0).box(1.9, .3, .2, dk, 0, .62, -2.45).box(1.9, .24, .2, dk, 0, .62, 2.45); for (const s of [-1, 1]) { k.box(.04, .42, .9, '#1d2a30', s * .93, 2.02, -.7).box(.04, .42, 1.5, '#1d2a30', s * .93, 2.02, .9).box(.3, .16, .04, '#efe8cf', s * .7, .98, -2.46).box(.16, .3, .04, '#8a1d16', s * .85, 1.05, 2.46); for (const w of [-1.55, 1.5]) k.add(new THREE.CylinderGeometry(.36, .36, .24, 18), dk, s * .88, .36, w, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(.2, .2, .26, 12), '#8b8f90', s * .88, .36, w, 0, 0, Math.PI / 2); } k.box(.9, .12, .26, '#2b4fa8', -.3, 2.4, -.6).box(.5, .12, .26, '#a8261d', .4, 2.4, -.6).box(.03, 1.6, .02, dk, 0, 1.5, 2.47);
-    const m = new THREE.Mesh(k.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .4 })); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m); this.solid(x, .3, z, 1.95, 2.05, 4.9, 'metal', ry);
+    const k = new Kit(), g = new Kit(), c = '#33424d', st = '#d5d6d2', dk = '#15181b', A = [[-1.5, .43], [1.5, .43]], arch = []; for (const [w, r] of [...A].reverse()) for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI; arch.push([w + Math.cos(a) * r, .36 + Math.sin(a) * r]); }
+    for (const s of [-1, 1]) { k.of(PAINTED).side([[-2.45, .62], [-2.42, 1.0], [-1.95, 1.28], [-1.35, 1.36], [2.42, 1.36], [2.46, .5], ...arch.map(p => p)], .06, c, s * .94).side([[1.0, 1.42], [1.0, 2.28], [2.36, 2.24], [2.42, 1.42]], .05, c, s * .925, 0, 0, 0, 0, s * .06).box(.05, .16, 4.4, st, s * .96, 1.36, .2).box(.05, .85, .09, c, s * .92, 1.84, .02, 0, 0, s * .1).box(.05, .85, .09, c, s * .92, 1.84, -.86, -.0, 0, s * .1).box(.05, .98, .07, c, s * .86, 1.8, -1.38, .5, 0, s * .1).of(PLAIN); for (const w of [-1.02, -.02, .98]) k.box(.006, 1.0, .008, dk, s * .972, .9, w); k.of(METAL).box(.02, .03, .13, '#8d9094', s * .985, 1.12, -.14).box(.02, .03, .13, '#8d9094', s * .985, 1.12, .14).of(GLOSS).box(.1, .22, .03, dk, s * 1.1, 1.6, -1.16).box(.05, .3, .13, '#7a1410', s * .93, 1.02, 2.44); g.of(GLOSS).box(.012, .72, .84, dk, s * .905, 1.84, -.42, 0, 0, s * .1).box(.012, .72, .9, dk, s * .905, 1.84, .5, 0, 0, s * .1); lamp(k, s * .68, .86, -2.46, .1); for (const [w] of A) k.of(POLY).add(new THREE.CylinderGeometry(.42, .42, .3, 18, 1, true, -Math.PI / 2, Math.PI), dk, s * .77, .36, w, 0, 0, Math.PI / 2); }
+    k.of(PAINTED).side([[-2.44, .62], [-2.42, .98], [-1.95, 1.27], [-1.4, 1.36], [-1.4, .62]], 1.84, c).add(loft([[2.24, .86, 1.72, 0, .62, st], [2.3, .84, 1.7, 0, .62, st], [2.36, .7, 1.55, 0, .62, st]], 28, .8), null).box(1.84, .84, .06, c, 0, .98, 2.44).box(1.78, .9, .05, c, 0, 1.85, 2.4, .04); g.box(1.62, .02, .92, dk, 0, 1.82, -1.42, 1.06).box(.66, .5, .02, dk, -.42, 1.9, 2.43, .04).box(.66, .5, .02, dk, .42, 1.9, 2.43, .04); k.of(PLAIN).box(.012, 1.6, .02, dk, 0, 1.5, 2.475).box(1.7, .1, 4.4, '#1b1d20', 0, .42, 0).of(METAL).box(1.96, .2, .16, '#33363a', 0, .52, -2.5).box(1.96, .18, .14, '#33363a', 0, .5, 2.52); for (let i = 0; i < 6; i++) k.box(1.1, .02, .03, dk, 0, .78 + i * .035, -2.455); for (const s of [-1, 1]) k.box(.5, .012, .012, dk, s * .36, 1.44, -1.7, 0, s * .15); k.of(PAINTED).box(1.36, .06, .3, dk, 0, 2.4, -.5).of(GLOSS).box(.6, .13, .24, '#2b4fa8', -.35, 2.49, -.5).box(.6, .13, .24, '#a8261d', .35, 2.49, -.5).of(); const all = new Kit(); all.g = [k.geo(), g.of().geo()]; for (const [w] of A) for (const s of [-1, 1]) all.g.push(wheel(.36, .22, '#8b8f90').translate(s * .84, .36, w));
+    const m = new THREE.Mesh(all.geo(), this.M.paint); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m); this.solid(x, .3, z, 1.95, 2.05, 4.9, 'metal', ry);
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.5, 48), new THREE.MeshBasicMaterial({ color: '#e6e2d2', transparent: true, opacity: .6, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.copy(EXTRACT).setY(.045); this.scene.add(ring); this.ring = ring;
   }
-  car(x, z, ry, c) {
-    const k = new Kit(), gl = '#0f1a1c', dk = '#0d0e0f'; const hull = loft([[.28, .8, 2, 0, 0, c], [.5, .83, 2.06, 0, 0, c], [.78, .82, 2.04, 0, 0, c], [.86, .76, 1.96, 0, 0, c]], 8, 1), cab = loft([[.84, .74, 1.2, 0, .2, gl], [1.28, .6, .84, 0, .26, gl], [1.29, .62, .86, 0, .26, c], [1.36, .56, .76, 0, .26, c]], 8, 1); hull.rotateY(0); k.add(hull, null).add(cab, null);
-    for (const s of [-1, 1]) { for (const zz of [-.62, .12, .92]) k.box(.05, .5, .07, c, s * .685, 1.06, zz + .1, 0, 0, s * .3); k.box(.02, .05, 3.7, dk, s * .84, .6, 0).box(.3, .17, .05, '#e8dcae', s * .56, .66, -2.05).box(.2, .16, .05, '#a02a14', s * .6, .68, 2.05).box(.16, .1, .08, dk, s * .92, .98, -.75); for (const w of [-1.25, 1.25]) k.add(new THREE.CylinderGeometry(.3, .3, .2, 10), dk, s * .74, .3, w, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(.17, .17, .22, 8), '#8f918c', s * .74, .3, w, 0, 0, Math.PI / 2); }
-    k.box(.8, .17, .03, dk, 0, .66, -2.06).box(1.7, .12, .1, '#a9aaa2', 0, .42, -2.08).box(1.7, .12, .1, '#a9aaa2', 0, .42, 2.08).box(.44, .1, .02, '#e8e6da', 0, .42, -2.14).box(.44, .1, .02, '#e8e6da', 0, .42, 2.14);
-    const m = new THREE.Mesh(k.geo(), this.carMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .25 })); m.position.set(x, 0, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; this.scene.add(m);
-    this.solid(x, .1, z, 1.62, .78, 4.1, 'metal', ry); const cz = .26; this.solid(x + Math.sin(ry) * cz, .88, z + Math.cos(ry) * cz, 1.3, .48, 1.9, 'metal', ry);
+  // A parked saloon; dead ones sit on their rims with the glass gone
+  car(x, z, ry, c, dead) {
+    const [b, gl] = saloon(c), y = this.y(x, z), k = new Kit(), G = new THREE.Group(); k.g.push(b); for (const w of [-1.28, 1.3]) for (const s of [-1, 1]) k.g.push(wheel(dead ? .24 : .31, .19, dead ? '#4d463c' : '#8d9094').translate(s * .7, dead ? .22 : .31, w)); const m = new THREE.Mesh(k.geo(), this.M.paint); m.castShadow = m.receiveShadow = true; G.add(m); if (!dead) G.add(new THREE.Mesh(gl, this.M.glass)); G.position.set(x, y - (dead ? .07 : 0), z); G.rotation.set(0, ry, dead ? .03 : 0, 'YXZ'); this.scene.add(G);
+    this.solid(x, y + .1, z, 1.66, .84, 4.1, 'metal', ry); const cz = .22; this.solid(x + Math.sin(ry) * cz, y + .94, z + Math.cos(ry) * cz, 1.25, .47, 1.6, 'metal', ry);
   }
   court(cx, cz) {
     const line = (x, z, w, d) => this.kit.box(w, .012, d, '#d8d4c4', x, .034, z), L = 20, Wd = 13; this.box('clay', cx, -.9685, cz, Wd + 2, 1, L + 2, { ghost: true });

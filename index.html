@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser. Fight 6 against 6 over a wide battlefield with flags and a drone you fly yourself, or play raid, hostage, homicide and sandbox modes, against bots or online with friends using a game code. Has 31 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover, flank and surrender. Each mouse button works one hand.">
+<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser. Fight 6 against 6 over a big battlefield with flags, cars, mortars, smoke and drones you fly yourself, including FPV ones, by day, in rain or at night. Or play raid, hostage, homicide and sandbox, against bots or online with friends. 41 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover and flank.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -62,12 +62,12 @@
       <section data-page="play">
         <fieldset class="modes"><legend>What to play</legend>
           <label><input type="radio" name="mode" value="yard" checked><b>Sandbox</b><span>Hold <kbd>Q</kbd> and make anything: props, people, every weapon. No rules</span></label>
-          <label><input type="radio" name="mode" value="battle"><b>Battlefield</b><span>Six against six over trenches, a ruined village, a wood and a farm. Hold the flags, wear them down</span></label>
+          <label><input type="radio" name="mode" value="battle"><b>Battlefield</b><span>Six against six over a front the size of a village and the land around it. Five flags, cars to drive, a mortar to call. Wear them down</span></label>
           <label><input type="radio" name="mode" value="homicide"><b>Homicide</b><span>Eight strangers. One is a murderer, one has a gun, and nobody knows who</span></label>
           <label><input type="radio" name="mode" value="raid"><b>Raid</b><span>Four against four, first to three rounds</span></label>
           <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
         </fieldset>
-        <div class="grid"><label>Your side<select name="side"><option value="0">Response group, or the army</option><option value="1">Crew, or the militia</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
+        <div class="grid"><label>Your side<select name="side"><option value="0">Response group, or the army</option><option value="1">Crew, or the militia</option></select></label><label>Time and weather<select name="hour"><option value="day">Afternoon</option><option value="rain">Rain</option><option value="night">Night</option><option value="any">Whatever comes</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
         <div class="go"><button id="start">Start</button><button type="button" id="host">Host for friends</button></div>
       </section>
       <section data-page="online" hidden><h2>Join a game</h2><p>A friend picks "Host for friends" and gets a five-letter code. Up to eight can play.</p>
@@ -81,6 +81,7 @@
         <h2>Vest</h2><div class="rack" id="r-vest"></div><h2>Helmet</h2><div class="rack" id="r-helm"></div><p id="armorline"></p></div></div></section>
       <section data-page="options" hidden><h2>Options</h2><div class="grid">
         <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
+        <label>Giving up<select name="yield"><option value="0">Nobody ever does</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
         <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
         <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
         <label>Mouse<input type="range" name="sens" min=".2" max="3" step=".05" value="1"></label>
@@ -91,12 +92,24 @@
       <dt><kbd>RMB</kbd></dt><dd>Left hand: the same. Aims if it is on your gun</dd>
       <dt><kbd>R</kbd></dt><dd>Magazine out, new one, in. <b>Hold</b> for the whole reload</dd>
       <dt><kbd>F</kbd></dt><dd>Rack, pump, work the bolt, close the gun</dd>
-      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Long gun, pistol, blade, grenade</dd>
+      <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></dt><dd>Long gun, pistol, blade, grenade, smoke</dd>
       <dt><kbd>X</kbd><kbd>N</kbd></dt><dd>Swap hands, drop</dd>
       <dt><kbd>B</kbd><kbd>L</kbd></dt><dd>Single or automatic, laser and torch on or off</dd>
       <dt><kbd>Wheel</kbd></dt><dd>Stretch a reaching arm, or turn the power of the 3-9x scope</dd>
       <dt><kbd>Shift</kbd></dt><dd>While aiming: hold your breath for a few steady seconds</dd>
-      </dl><h2>Drone</h2><dl>
+      </dl><h2>Kit</h2><dl>
+      <dt><kbd>M</kbd></dt><dd>Mortar: six rounds on the ground you are looking at. Works from the drone too</dd>
+      <dt><kbd>O</kbd></dt><dd>Night-vision goggles</dd>
+      <dt><kbd>I</kbd></dt><dd>Light a cigarette, or spit it out. Steadies the nerves for a while</dd>
+      </dl><h2>Cars</h2><dl>
+      <dt><kbd>E</kbd></dt><dd>Get in, get out. Somebody from your side may take the gun</dd>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Drive, <kbd>Space</kbd> handbrake</dd>
+      <dt><kbd>C</kbd><kbd>V</kbd><kbd>L</kbd></dt><dd>Change seats, look from behind, headlights</dd>
+      </dl><h2>FPV drone</h2><dl>
+      <dt><kbd>U</kbd></dt><dd>Throw one up, or let it fall. It carries a warhead and does not come back</dd>
+      <dt><kbd>Mouse</kbd></dt><dd>Steer. <kbd>W</kbd> <kbd>S</kbd> faster and slower, <kbd>Shift</kbd> flat out</dd>
+      <dt><kbd>LMB</kbd></dt><dd>Set it off early. Hitting anything does the same</dd>
+      </dl><h2>Scout drone</h2><dl>
       <dt><kbd>J</kbd></dt><dd>Send it up, or go between its camera and your own eyes. Your body stays where it is</dd>
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Fly, <kbd>Space</kbd> up, <kbd>C</kbd> down, <kbd>Shift</kbd> faster</dd>
       <dt><kbd>LMB</kbd><kbd>RMB</kbd></dt><dd>Drop a grenade, mark the people in view for your side</dd>

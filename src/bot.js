@@ -8,21 +8,31 @@ export class Bot {
   constructor(game, c, skill = 1) { Object.assign(this, { game, c, skill, target: null, seen: 0, lost: 99, last: null, suspects: new Set(), path: null, pi: 0, goal: null, think: rand(.3), burst: 0, pause: 0, stuck: 0, err: V(), errT: 0, wait: 0, strafe: 1, strafeT: 0, nerve: rand(.3, 1), role: 'roam', aim: V(), idle: rand(6) }); c.bot = this; }
 
   sees(o) {
-    const c = this.c, p = this.game.phys;
+    const c = this.c, p = this.game.phys, far = this.range * this.dim(o); if (this.game.gadgets.blocks(c.eye, o.parts.chest.p)) return false;
     for (const part of ['chest', 'head', 'pelvis']) {
-      const t = o.parts[part].p, d = V().subVectors(t, c.eye), L = d.length(); d.divideScalar(L); if (L > this.range) return false;
+      const t = o.parts[part].p, d = V().subVectors(t, c.eye), L = d.length(); d.divideScalar(L); if (L > far) return false;
       let excl = null, from = c.eye.clone(), left = L + .1;
-      for (let i = 0; i < 3; i++) { const h = p.cast(from, d, left, STATIC | PROP | charBit(o.idx), excl); if (!h || h.meta.char === o) return true; if (h.meta.kind !== 'glass') break; excl = h.collider; from.addScaledVector(d, h.t); left -= h.t; }
+      for (let i = 0; i < 3; i++) { const h = p.cast(from, d, left, STATIC | PROP | charBit(o.idx), excl); if (!h || h.meta.char === o || h.meta.veh && h.meta.veh === o.ride?.v) return true; if (h.meta.kind !== 'glass') break; excl = h.collider; from.addScaledVector(d, h.t); left -= h.t; }
     }
     return false;
   }
+  // At night only what is close, or lit, or firing, gives itself away
+  dim(o) { const g = this.game; if (!g.dark) return g.wet ? .8 : 1; const i = o.gun; return i?.def.torch && i.lit || o.ride?.v.lights || g.time - (o.lastShot ?? -9) < 1.4 ? .9 : o.cig ? .5 : .34 + Math.min(.14, o.vel.length() * .03); }
   get range() { return this.game.mode === 'battle' ? 92 : 48; }
+  // On the mounted gun, or just along for the ride. Out again when the driver has gone
+  riding(dt) {
+    const c = this.c, g = this.game, { v, i } = c.ride, gun = v.T.gun, on = v.T.seats[i].k === 'gun'; if (!v.seats[0] || v.seats[0].bot) { this.off = (this.off || 0) + dt; if (this.off > 1.6) { this.off = 0; c.press('R', false); return g.motor.leave(c); } } else this.off = 0; if (!on) { c.press('R', false); c.pitch *= .95; return; }
+    const from = v.world(...gun.at), hit = o => { const d = V().subVectors(o.parts.chest.p, from), L = d.length(); return L < this.range * this.dim(o) && !g.gadgets.blocks(from, o.parts.chest.p) && !g.phys.cast(from, d.divideScalar(L), L - .3, STATIC); };
+    this.think -= dt; this.lost += dt; if (this.think <= 0) { this.think = rand(.15, .3); let best = null, bs = 1e9; for (const o of g.chars) { if (!g.foes(c, o) || !o.alive || !o.conscious || o.surrender || o.cuffed) continue; const d = o.pos().distanceTo(from); if (d < bs && hit(o)) { bs = d; best = o; } } if (best !== this.target) this.seen = 0; this.target = best; if (best) { this.last = best.pos().clone(); this.lost = 0; } }
+    const t = this.target; let look = null; if (t) { this.seen += dt; this.errT -= dt; if (this.errT <= 0) { this.errT = rand(.3, .6); const k = (.4 + v.body.linvel().x ** 2 * .004) * (.4 + from.distanceTo(t.pos()) * .035) * clamp(1.5 - this.seen * .3, .5, 1.5); this.err.set(rand(-k, k), rand(-k, k) * .6, rand(-k, k)); } look = V().copy(t.parts.chest.p).add(this.err); } else if (this.last && this.lost < 6) look = V(this.last.x, this.last.y + .4, this.last.z);
+    if (look) { const d = look.sub(from), y = Math.atan2(-d.x, -d.z), p = Math.atan2(d.y, Math.hypot(d.x, d.z)), k = Math.min(1, dt * 5); c.yaw += angDiff(y, c.yaw) * k; c.pitch += (p - c.pitch) * k; this.pause -= dt; const near = Math.abs(angDiff(y, c.yaw)) < .06 && t && this.seen > .5; if (near && this.pause <= 0) { this.burst += dt; c.press('R', true); if (this.burst > rand(.4, 1.2)) { this.burst = 0; this.pause = rand(.4, 1); } } else c.press('R', false); } else { c.press('R', false); c.pitch *= .95; }
+  }
   hear(p) { if (this.game.mode === 'battle' && (this.lost < 4 || Math.random() < .6)) return; if (!this.target && this.role !== 'dummy') { this.last = V(p.x, p.y, p.z); this.lost = 0; this.alert = 3; this.path = null; } }
   go(x, z) { const p = this.c.pos(); this.path = this.game.map.path(p.x, p.z, x, z); this.pi = 1; this.goal = [x, z]; }
 
   update(dt) {
     const c = this.c, ctl = c.ctl, g = this.game;
-    ctl.mx = ctl.mz = 0; ctl.lean = 0; ctl.sprint = false;
+    ctl.mx = ctl.mz = 0; ctl.lean = 0; ctl.sprint = false; if (c.ride) return this.riding(dt);
     if (!c.alive || c.cuffed && !c.follow || c.surrender || this.role === 'dummy') { c.press('R', false); return this.role === 'dummy' && this.dummy(dt); }
     if (c.team === 2) return this.hostage(dt);
     if (c.part === 'killer' && this.game.mode === 'homicide') return this.stalk(dt);
@@ -131,7 +141,7 @@ export class Bot {
     const d = V().subVectors(p, c.eye), yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)), k = 1 - Math.exp(-dt * rate * this.skill), dy = angDiff(yaw, c.yaw) * k; c.yaw += clamp(dy, -dt * 7, dt * 7); c.pitch += clamp((pitch - c.pitch) * k, -dt * 5, dt * 5);
   }
   follow(dt, look, stop = .45) {
-    if (!this.path) return false; const c = this.c, p = c.pos(), n = this.path[this.pi]; if (!n) { this.path = null; return false; }
+    if (!this.path) return false; const c = this.c, p = c.pos(), n = this.path[this.pi]; if (this.path.leg && this.pi >= this.path.leg) { this.go(...this.goal); return !!this.path; } if (!n) { this.path = null; return false; }
     const dx = n[0] - p.x, dz = n[1] - p.z, l = Math.hypot(dx, dz); if (l < (this.pi === this.path.length - 1 ? stop : .5)) { this.pi++; return true; }
     this.push(dx / l, dz / l); if (!look) this.aimAt(V(c.eye.x + dx / l * 6, c.eye.y - .15, c.eye.z + dz / l * 6), dt, 5);
     if (Math.hypot(c.vel.x, c.vel.z) < .35) { this.stuck += dt; if (this.stuck > .9) { this.stuck = 0; if (Math.random() < .6) c.kick(); const o = this.goal; this.push(rand(-3, 3), rand(-3, 3)); if (o && Math.random() < .5) this.go(...o); else this.path = null; } } else this.stuck = Math.max(0, this.stuck - dt * 2);
@@ -144,10 +154,10 @@ export class Bot {
     const foes = g.chars.filter(o => g.foes(c, o) && o.conscious && !o.surrender && !o.cuffed);
     if (foes.length && Math.random() < .35 + Math.min(.5, g.modeT * .006)) { const f = pick(foes).pos(); return [f.x + rand(-4, 4), f.z + rand(-4, 4)]; } return pick(Math.random() < .75 ? POINTS.inside : POINTS.yard);
   }
-  // Someone is shouting "hands up". Does this one fold?
+  // Someone is shouting "hands up". Only somebody with nothing left listens, and each shout is one more push rather than a new roll of the dice
   pressure(by) {
-    const c = this.c; if (c.team > 1 || !c.alive || c.surrender || c.cuffed) return false; const mates = this.game.chars.filter(o => o.team === c.team && o !== c && o.alive && !o.surrender && !o.cuffed).length;
-    let p = .06 + (100 - c.blood) * .006 + (c.hp.armR <= 0 || c.hp.armL <= 0 ? .3 : 0) + c.pain * .25 + (c.legsOut ? .3 : 0) + (mates === 0 ? .3 : mates === 1 ? .12 : 0) + (!c.gun || !c.gun.chambered ? .25 : 0) + (this.target ? 0 : .22) + (c.state === 'down' ? .35 : 0) + c.supp * .3 + (this.fold || 0) * .25; return Math.random() < p * (1.35 - this.nerve * .5);
+    const c = this.c; if (c.team > 1 || !c.alive || c.surrender || c.cuffed || c.ride || this.stubborn()) return false; const { alone, hurt, dry } = this.hopeless(), aimed = by.gun?.chambered && by.fwd.dot(V().subVectors(c.parts.chest.p, by.eye).normalize()) > .97;
+    const lean = (dry ? .7 : 0) + hurt * .6 + (alone ? .2 : 0) + (c.state === 'down' ? .4 : 0) + (this.target ? -.2 : .15) - (c.gun?.chambered ? .3 : 0); if (lean <= .1) return false; this.fold = (this.fold || 0) + lean * (aimed ? 1 : .45) * (this.game.opt.yield === 2 ? 2 : 1); return this.fold > .7 + this.nerve * 2.2;
   }
   hostage(dt) {
     const c = this.c, p = c.leader && this.game.chars.includes(c.leader) ? c.leader : this.game.player; c.ctl.crouch = false; if (!c.follow || c.state !== 'up') { if (p && c.state === 'up') this.aimAt(p.eye, dt, 2); return; }

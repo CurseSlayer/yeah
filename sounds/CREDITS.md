@@ -15,6 +15,16 @@ Every recording here was published on OpenGameArt or Freesound under [CC0](https
 | I | [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi |
 | J | [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) | qubodup |
 | K | [Dji Mavic Mini 2 take-off](https://freesound.org/s/683300/) | Sadiquecat |
+| L | [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/) | Nox_Sound |
+| M | [Rain Loop 1](https://freesound.org/s/584945/) | richwise |
+| N | [S18-15a Fireworks rocket launching](https://freesound.org/s/675773/) | craigsmith |
+| O | [S37-33 Two car crash with engine noise](https://freesound.org/s/675849/) | craigsmith |
+| P | [Heavy metal clatter](https://freesound.org/s/626811/) | EntoClash |
+| Q | [Door_Metallic_Close 3](https://freesound.org/s/885107/) | CAT-FOX_ALEX |
+| R | [M-327 Mortar Shots](https://freesound.org/s/187542/) | qubodup |
+| S | [lighter flick](https://freesound.org/s/398977/) | SamsterBirdies |
+| T | [Steam](https://freesound.org/s/398077/) | SukritSen |
+| U | [Distant Explosion](https://freesound.org/s/879283/) | Qvantor |
 
 The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshots were also slowed down or sped up a little. The suppressed gun is a .22 pistol, muffled, because the library has no suppressed one.
 
@@ -68,3 +78,13 @@ The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshot
 | `supr-1` to `supr-2` | `carbine-1` and `carbine-2` above, muffled and cut short |
 | `thump-1` to `thump-2` | `shotgun-1` and `shotgun-2` above, slowed down and muffled |
 | `drone-1` | The hovering part (K), looped |
+| `engine-1` | Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02 (L), looped |
+| `rain-1` | Rain Loop 1 (M), looped |
+| `rocket-1` | S18-15a Fireworks rocket launching (N) |
+| `crash-1` | S37-33 Two car crash with engine noise (O) |
+| `crash-2` | Heavy metal clatter (P) |
+| `cardoor-1` | Door_Metallic_Close 3 (Q) |
+| `mortar-1` to `mortar-2` | M-327 Mortar Shots (R) |
+| `lighter-1` | lighter flick (S) |
+| `hiss-1` | Steam (T) |
+| `far-1` | Distant Explosion (U) |
