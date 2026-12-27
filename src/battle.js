@@ -6,12 +6,12 @@ export const SIDES = ['Army', 'Militia'], SIZE = 6, POOL = 45;
 const KIT = [['rifle', 'burst', 'saw', 'marksman', 'carbine', 'thumper', 'belt', 'kolibri'], ['battle', 'lmg', 'truba', 'orlov', 'drum', 'heavyrifle', 'brick', 'hunter']], REACH = 9;
 
 export class Battle {
-  constructor(game) { this.game = game; document.getElementById('flags').replaceChildren(...FLAGS.map(f => { const e = document.createElement('i'); e.textContent = f.k; return e; })); this.flags = []; this.pool = [POOL, POOL]; this.queue = []; }
+  constructor(game) { this.game = game; this.size = SIZE; document.getElementById('flags').replaceChildren(...FLAGS.map(f => { const e = document.createElement('i'); e.textContent = f.k; return e; })); this.flags = []; this.pool = [POOL, POOL]; this.queue = []; }
   start(lead, human) {
-    const G = this.game; this.pool = [POOL, POOL]; this.queue = []; this.drain = 0; this.kitN = [0, 3]; this.flags = FLAGS.map(f => ({ ...f, own: -1, side: -1, up: 0, near: [0, 0] })); this.look();
+    this.size = this.game.light ? 4 : SIZE; const G = this.game, full = Math.round(POOL * this.size / SIZE); this.pool = [full, full]; /* a phone fields four a side */ this.queue = []; this.drain = 0; this.kitN = [0, 3]; this.flags = FLAGS.map(f => ({ ...f, own: -1, side: -1, up: 0, near: [0, 0] })); this.look();
     G.hud.announce('Take the flags', 3); G.set('goal', 'Stand by a flag to take it. The side holding more of them wears the other down');
-    if (!lead) return; const want = [[], []]; for (const p of G.humans()) (want[p.side].length < SIZE ? want[p.side] : want[1 - p.side]).push(p);
-    for (const t of [0, 1]) { const H = want[t], n = !G.net || G.opt.bots ? SIZE - H.length : 0; H.forEach((p, i) => human(p, t, this.line(t, i), this.facing(t))); for (let i = 0; i < n; i++) this.bot(t, this.line(t, i + H.length), i); }
+    if (!lead) return; const want = [[], []]; for (const p of G.humans()) (want[p.side].length < this.size ? want[p.side] : want[1 - p.side]).push(p);
+    for (const t of [0, 1]) { const H = want[t], n = !G.net || G.opt.bots ? this.size - H.length : 0; H.forEach((p, i) => human(p, t, this.line(t, i), this.facing(t))); for (let i = 0; i < n; i++) this.bot(t, this.line(t, i + H.length), i); }
     G.scoreText(); G.audio.at('whistle', G.player?.eye || G.cam.position, .35);
   }
   facing(t) { return t ? Math.PI / 2 : -Math.PI / 2; }
@@ -36,7 +36,7 @@ export class Battle {
   // Out of the fight for good: dead, led away, or lying cold for too long
   lose(c, why) {
     if (c.counted) return; c.counted = true; const G = this.game, t = c.team; this.pool[t] = Math.max(0, this.pool[t] - 1); const p = c.isHuman && G.humans().find(h => h.n === c.own);
-    if (this.pool[t] >= SIZE - 1 || p) this.queue.push({ t, at: p ? 6 : rand(9, 14), p, old: c }); if (why === 'taken') c.leave = 4; G.scoreText();
+    if (this.pool[t] >= this.size - 1 || p) this.queue.push({ t, at: p ? 6 : rand(9, 14), p, old: c }); if (why === 'taken') c.leave = 4; G.scoreText();
   }
   // Small, fast things can pass through the thin ground; put them back on top
   lift() { const G = this.game; for (const i of G.items) if (i.kind === 'nade' && !i.holder && !i.stowed && (!G.net || i.own === G.net.n)) { const b = i.body, t = b.translation(), y = G.map.y(t.x, t.z); if (t.y < y - .1) { const v = b.linvel(); b.setTranslation({ x: t.x, y: y + .06, z: t.z }, true); b.setLinvel({ x: v.x * .35, y: Math.abs(v.y) * .2, z: v.z * .35 }, true); } } }
@@ -55,7 +55,7 @@ export class Battle {
     }
     if (S[0] !== S[1] && (this.drain += dt * Math.abs(S[0] - S[1])) > 11) { this.drain = 0; const t = S[0] < S[1] ? 0 : 1; this.pool[t] = Math.max(0, this.pool[t] - 1); G.scoreText(); }
     for (const q of [...this.queue]) if ((q.at -= dt) <= 0) {
-      const alive = G.chars.filter(c => c.team === q.t && !c.counted).length; if (alive >= SIZE) { if (!q.p) this.queue.splice(this.queue.indexOf(q), 1); else { const b = G.bots.find(b => b.c.team === q.t); if (b) G.remove(b.c); } continue; }
+      const alive = G.chars.filter(c => c.team === q.t && !c.counted).length; if (alive >= this.size) { if (!q.p) this.queue.splice(this.queue.indexOf(q), 1); else { const b = G.bots.find(b => b.c.team === q.t); if (b) G.remove(b.c); } continue; }
       if (G.chars.length >= G.maxPeople) { const cam = G.player?.eye || G.cam.position, d = G.chars.filter(c => c.counted && (!c.isHuman || c === q.old)).sort((a, b) => b.pos().distanceTo(cam) - a.pos().distanceTo(cam))[0]; if (!d) { q.at = 1; continue; } G.remove(d); }
       this.queue.splice(this.queue.indexOf(q), 1); if (q.p) { if (!G.net || G.net.byN(q.p.n)) this.human(q); } else this.bot(q.t, this.entry(q.t), );
     }

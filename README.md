@@ -14,7 +14,7 @@ npm install
 npm start
 ```
 
-Then go to <http://localhost:8000> in a desktop browser. Opening `index.html` directly from disk does not work, because browsers block modules on `file://`. GitHub Pages can also host it as it is.
+Then go to <http://localhost:8000> in a browser on a computer, or open `http://<your computer's address>:8000` on a phone in the same network. Opening `index.html` directly from disk does not work, because browsers block modules on `file://`. GitHub Pages can also host it as it is.
 
 ## Play online
 
@@ -32,7 +32,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 
 ## Modes
 
-- **Battlefield**: 6 against 6 over Hill 60, 320 by 230 metres of trenches, craters, woods, a village and a quarry, with five flags. Stand by one to take it. Each side has 45 lives, and holding fewer flags drains them. Cars wait at both ends, and mortars fire for either side.
+- **Battlefield**: 6 against 6 (4 against 4 when a phone runs the bots) over Hill 60, 320 by 230 metres of trenches, craters, woods, a village and a quarry, with five flags. Stand by one to take it. Each side has 45 lives, or 30 on a phone, and holding fewer flags drains them. Cars wait at both ends, and mortars fire for either side.
 - **Sandbox**: `Q` opens the spawn menu with props, every weapon, attachments, armour, medicine, balls and people of different sizes. `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
 - **Homicide**: eight strangers in the works. One is a murderer with a knife, one has a revolver, and nobody is told who. Shoot an innocent and you drop the gun.
 - **Raid**: 4 against 4, first to three rounds. Play either side.
@@ -68,6 +68,26 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | Wheel | Extend a reaching arm, or move what the tractor beam holds |
 | Q, Z, K | Sandbox: spawn menu, undo, new body |
 | P or Esc | Pause |
+
+### On a phone or tablet
+
+Touch controls appear by themselves, and go away again when you use a mouse. Holding the phone on its side works best.
+
+| Touch | What it does |
+| --- | --- |
+| Left side of the screen | A stick appears under your thumb. A small push strolls, past the ring runs |
+| Drag anywhere else | Look. Dragging from **Fire** or **Aim** works too |
+| Fire, Aim | Your right and left hand. The words change with what they hold. Tap **Aim** to stay on the sights, or hold it |
+| Yellow line | The thing you can do here, such as picking up, getting in, helping or cuffing. Tap it |
+| Reload | The whole reload |
+| Switch, Grenade, Crouch, Jump, Kick | As they say |
+| Breath, Zoom | Appear while you aim through a scope |
+| Body, Spawn, Menu | Body screen, spawn menu, pause |
+| More | Going limp, leaning, swapping hands, smoke, torch, goggles, cigarette, shouting, both drones, the mortar and the rest |
+
+In a car or a drone the buttons change to match. **Options** has the look speed, the button size, and a switch for the slight slowing of the view over an enemy.
+
+Phones draw with less detail: smaller shadows, thinner grass, simpler surfaces, no contact shadows. **Detail** under **Options** changes that, and also helps slow computers. A battle hosted with light detail is 4 against 4.
 
 ## Drones
 
@@ -235,11 +255,12 @@ They seldom give up. It takes a gun in the face with nothing left to answer it, 
 - `src/mesh.js`, `src/surface.js`, `src/sky.js`: the modelling kit, the shader that gives cloth, steel, wood, paint and skin their grain and wear, and the sky, rain and night.
 - `src/lod.js`: draws far things with fewer triangles. If the game still runs slowly, `pace()` in `src/main.js` softens the picture until it runs smoothly.
 - `src/net.js`, `src/links.js`, `src/puppet.js`: what is sent between players, the three ways to send it, and how other players' bodies are replayed. `server.mjs` is the web server and relay.
+- `src/touch.js`: the stick, buttons and prompts for phones. Most of them press the same keys a keyboard would.
 - `src/main.js`: rounds, input, camera, main loop.
 
 ## Tests
 
-With Playwright and Chromium available, this boots the game headless and checks balance, reloading, grabbing, wounds, medicine, ragdolls, the menus, doors and full bot rounds:
+With Playwright and Chromium available, this boots the game headless and checks balance, reloading, grabbing, wounds, medicine, ragdolls, the menus, doors, touch controls on a pretend phone, and full bot rounds:
 
 ```bash
 npm test

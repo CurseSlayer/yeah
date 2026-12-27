@@ -35,6 +35,7 @@ export class Optics {
   constructor(game) { this.game = game; this.rt = new THREE.WebGLRenderTarget(640, 640, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera(10, 1, .9, 420); this.power = 6; }
   // The magnification of the sight on this gun right now. The big scope turns from 3 to 9 with the wheel
   mag(g) { const o = g?.def.lens; return !o?.mag ? 1 : o.zoom ? this.power : o.mag; }
+  simple(on) { const n = on ? 400 : 640; this.rt.samples = on ? 2 : 4; this.rt.dispose(); this.rt.setSize(n, n); }
   turn(dir) { this.power = clamp(this.power * (dir > 0 ? .84 : 1.19), 3, 9); this.game.hud.toast(`${this.power.toFixed(1)}x`, .9); this.game.audio.at('ui', this.game.cam.position, .3); }
   // Looking along any gun narrows attention a little; glass does the rest
   fov(base, ads, g) { const k = 1 + ads * (g ? g.def.lens?.mag ? .16 : g.def.two ? .24 : .14 : 0); return 2 * Math.atan(TAN(base * Math.PI / 360) / k) * 180 / Math.PI; }

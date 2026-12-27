@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const STEP = [[15, .02], [40, .055], [100, .14]], _c = new THREE.Vector3(); // from how many metres, and the size of the cubes
-let frame = -1, spent = 0; export const lod = { on: true, ms: 5 }; // ms: how long one frame may spend making lists
+let frame = -1, spent = 0; export const lod = { on: true, ms: 5, k: 1 }; // ms: how long one frame may spend making lists
 export function thin(g, cell) {
   const P = g.attributes.position.array, S = g.attributes.surf.array, N = g.attributes.normal?.array, I = g.full.array, n = P.length / 3, rep = new Uint32Array(n), seen = new Map(), out = [];
   for (let i = 0; i < n; i++) { const j = i * 3, side = N ? (N[j] > .35 ? 1 : N[j] < -.35 ? 2 : 0) * 9 + (N[j + 1] > .35 ? 1 : N[j + 1] < -.35 ? 2 : 0) * 3 + (N[j + 2] > .35 ? 1 : N[j + 2] < -.35 ? 2 : 0) : 0, k = (((Math.round(P[j] / cell) + 8192) * 16384 + Math.round(P[j + 1] / cell) + 8192) * 16384 + Math.round(P[j + 2] / cell) + 8192) * 432 + S[i] * 27 + side, r = seen.get(k); if (r === undefined) { seen.set(k, i); rep[i] = i; } else rep[i] = r; }
@@ -13,7 +13,7 @@ export function thin(g, cell) {
 }
 function choose(mesh, g, cam, f) {
   const x = g.index; if (!x || !g.attributes.surf || mesh.isInstancedMesh) return; if (!g.full || x !== g.full && !g.lists.includes(x)) { if (x.count < 900) return; g.full = x; g.lists = []; } // a new shape, or one whose skin has been cut
-  const s = mesh.boundingSphere || (g.boundingSphere || g.computeBoundingSphere(), g.boundingSphere), k = cam.isPerspectiveCamera ? Math.tan(cam.fov * Math.PI / 360) / .75 : 1, d = Math.max(0, _c.copy(s.center).applyMatrix4(mesh.matrixWorld).distanceTo(cam.position) - s.radius) * k * f; let l = -1; while (l < 2 && d > STEP[l + 1][0]) l++;
+  const s = mesh.boundingSphere || (g.boundingSphere || g.computeBoundingSphere(), g.boundingSphere), k = cam.isPerspectiveCamera ? Math.tan(cam.fov * Math.PI / 360) / .75 : 1, d = Math.max(0, _c.copy(s.center).applyMatrix4(mesh.matrixWorld).distanceTo(cam.position) - s.radius) * k * f * lod.k; let l = -1; while (l < 2 && d > STEP[l + 1][0]) l++;
   if (l < 0 || !lod.on) { g.index = g.full; return; }
   if (!g.lists[l]) { if (spent > lod.ms) { g.index = g.full; return; } const t = performance.now(); g.lists[l] = thin(g, STEP[l][1]); spent += performance.now() - t; } g.index = g.lists[l];
 }

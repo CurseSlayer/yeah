@@ -1,10 +1,10 @@
 // Boots the real game in headless Chromium and checks that bodies, hands, guns and rounds behave.
 // Usage: node test/run.mjs [outDir-for-screenshots]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
-const require = createRequire(import.meta.url), { chromium } = require('playwright'), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), out = process.argv[2];
+const require = createRequire(import.meta.url), { chromium, devices } = require('playwright'), root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), out = process.argv[2];
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css' };
 const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); }).listen(0);
-const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), pg = await b.newPage({ viewport: { width: 1280, height: 720 } }), errs = [];
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), PHONE = process.env.PHONE || (/^touch/.test(process.env.GROUP) ? 'Pixel 7 landscape' : ''), pg = await b.newPage(PHONE ? devices[PHONE] : { viewport: { width: 1280, height: 720 } }), errs = [];
 pg.on('pageerror', e => errs.push(e.stack)); pg.on('console', m => m.type() === 'error' && !/ERR_|Failed to load/.test(m.text()) && errs.push(m.text()));
 pg.on('pageerror', e => { if (!started) { console.log('FAIL did not start\n' + e.message + '\n' + e.stack); process.exit(1); } }); let started = false;
 await pg.goto(`http://localhost:${srv.address().port}/`); await pg.waitForFunction(() => window.game?.lastF !== undefined || document.getElementById('load')?.textContent.length > 40, null, { timeout: 60000 }).catch(async e => { console.log('FAIL did not start', errs, await pg.textContent('#load').catch(() => '')); process.exit(1); });

@@ -1,6 +1,7 @@
 // Groups are independent of each other so they can run in parallel: node test/all.mjs
-export const GROUPS = ['body', 'guns', 'hands', 'gore', 'health', 'ragdoll', 'sandbox', 'homicide', 'raid', 'hostage', 'sound', 'armour', 'parts', 'faces', 'battle', 'tactics', 'optics', 'drone', 'reflex', 'sights', 'cars', 'kit'];
+export const GROUPS = ['body', 'guns', 'hands', 'gore', 'health', 'ragdoll', 'sandbox', 'homicide', 'raid', 'hostage', 'sound', 'armour', 'parts', 'faces', 'battle', 'tactics', 'optics', 'drone', 'reflex', 'sights', 'cars', 'kit', 'touch1', 'touch2', 'touch3'];
 export default async ({ pg, ok, shot, group }) => {
+  if (/^touch/.test(group)) return (await import('./touch.mjs')).default({ pg, ok, shot, half: +group[5] });
   const on = g => !group || group === g; let r;
   const ev = (f, a) => pg.evaluate(f, a);
   await ev(() => { window.V3 = game.V(0, 0, 0).constructor; window.at = (x, z, yaw = 0) => { const p = game.player; const d = { x: x - p.pos().x, z: z - p.pos().z }; for (const q of p.list) { const t = q.body.translation(); q.body.setTranslation({ x: t.x + d.x, y: t.y, z: t.z + d.z }, true); } for (const s of 'RL') { const f = p.feet[s]; for (const v of [f.pos, f.prev, f.from, f.to]) { v.x += d.x; v.z += d.z; } } for (const s of 'RL') { const i = p.hands[s].item; if (i) { const t = i.body.translation(); i.body.setTranslation({ x: t.x + d.x, y: t.y, z: t.z + d.z }, true); } } p.yaw = p.bodyYaw = yaw; p.pitch = 0; }; window.face = v => { const p = game.player, d = v.clone().sub(p.eye); p.yaw = Math.atan2(-d.x, -d.z); p.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }; window.dummy = () => game.chars.find(c => c !== game.player && c.alive && c.state === 'up'); });

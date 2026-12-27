@@ -17,12 +17,18 @@ export function grain() { // r: fine speckle, g: woven thread, b: scratches, a: 
   _t = new THREE.DataTexture(d, N, N); _t.wrapS = _t.wrapT = THREE.RepeatWrapping; _t.magFilter = THREE.LinearFilter; _t.minFilter = THREE.LinearMipmapLinearFilter; _t.generateMipmaps = true; _t.anisotropy = 2; _t.needsUpdate = true; return _t;
 }
 
+let one = false; export const plain = on => { one = on; }; // look the grain up from one side instead of three
 const VERT = 'attribute float surf; varying float vS; varying vec3 vO; varying vec3 vN0;\n';
 const FRAG = `#define MEAN vec4(.5,.53,.09,.565)
 uniform sampler2D dtl; varying float vS; varying vec3 vO; varying vec3 vN0; float gRough=1., gMetal=0., gH=0., gK=0.;
+
+#ifdef ONE
+vec4 tri(vec3 p, vec3 w){ vec2 q=w.x>w.y&&w.x>w.z?p.zy:w.y>w.z?p.xz:p.xy; vec3 dx=dFdx(p), dy=dFdy(p); bool X=w.x>w.y&&w.x>w.z, Y=!X&&w.y>w.z; return textureGrad(dtl,q,X?dx.zy:Y?dx.xz:dx.xy,X?dy.zy:Y?dy.xz:dy.xy); }
+#else
 vec4 tri(vec3 p, vec3 w){ vec3 dx=dFdx(p), dy=dFdy(p); float far=smoothstep(.25,.6,sqrt(max(dot(dx,dx),dot(dy,dy)))); if(far>=1.) return MEAN; vec4 t=vec4(0.); if(w.x>.02) t+=textureGrad(dtl,p.zy,dx.zy,dy.zy)*w.x; if(w.y>.02) t+=textureGrad(dtl,p.xz,dx.xz,dy.xz)*w.y; if(w.z>.02) t+=textureGrad(dtl,p.xy,dx.xy,dy.xy)*w.z; return mix(t,MEAN,far); }
+#endif
 `; export const BUMP = `varying vec3 vViewPosition;
-vec3 bumped(vec3 n, float h, float fd){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), a=cross(sy,n), b=cross(n,sx); float det=dot(sx,a)*fd; vec3 g=sign(det)*(dFdx(h)*a+dFdy(h)*b); return normalize(abs(det)*n-g); }
+vec3 bumped(vec3 n, float h, float fd){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), a=cross(sy,n), b=cross(n,sx); float det=dot(sx,a)*fd; vec3 g=sign(det)*(dFdx(h)*a+dFdy(h)*b); vec3 r=abs(det)*n-g; float l=dot(r,r); return l>1e-30&&l<1e20?r/sqrt(l):n; }
 `;
 // Kinds 12 and 13 are the same timber as 3 with its grain running along X or Y. c is the colour so far. Each branch sets how rough and how metallic the spot is, and its height for the light to catch
 // Where the grain is finer than the dots on the screen, tri() gives its average without looking it up
@@ -41,16 +47,16 @@ const SKINS = `
   else if(k==11.){ vec4 a=tri(vO*1.3,w), b=tri(vO*7.,w); c*=.7+.4*a.a+.25*b.r; gRough=.97; gH=a.a*.03+b.r*.005; }
   else { vec4 a=tri(vO*2.3,w), b=tri(vO*11.,w); c*=.84+.22*a.a+.12*b.r; c=mix(c,c*1.35+.01,edge*.3); gRough=.66+.12*b.r; gH=(b.r-.5)*.0002; }
   if(k==4.||k==5.||k==6.){ gRough=mix(gRough,.16,wet*.85); c=mix(c,c*vec3(.8,.45,.45),wet*.4); }
-  diffuseColor.rgb=c; }
+  diffuseColor.rgb=max(c,0.); }
 `;
 // Patch a standard material. more(s) can add to the shader afterwards
 export function surfaced(mat, more) {
   const map = { value: grain() }; mat.onBeforeCompile = s => {
     s.uniforms.dtl = map; s.vertexShader = VERT + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vS=surf; vO=position; vN0=normal;');
-    s.fragmentShader = FRAG + s.fragmentShader.replace('varying vec3 vViewPosition;', BUMP).replace('#include <color_fragment>', '#include <color_fragment>\n/*tint*/' + SKINS).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gRough,.06,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gMetal;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=bumped(normal,gH,faceDirection);')
+    s.fragmentShader = (one ? '#define ONE\n' : '') + FRAG + s.fragmentShader.replace('varying vec3 vViewPosition;', BUMP).replace('#include <color_fragment>', '#include <color_fragment>\n/*tint*/' + SKINS).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gRough,.06,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gMetal;')
+      .replace('#include <opaque_fragment>', 'outgoingLight=clamp(outgoingLight,0.,400.);\n#include <opaque_fragment>').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=bumped(normal,gH,faceDirection);')
       // Light goes a little way into skin and comes out red
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n if(gK==5.){ float l=dot(reflectedLight.directDiffuse,vec3(.33)); float lit=dot(diffuseColor.rgb,vec3(.33)); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.5,.1,.05)*l*(1.-smoothstep(.0,lit+.05,l))*.6; }');
     more?.(s);
-  }; mat.customProgramCacheKey = () => 'surf' + (more ? more.toString().length : 0); return mat;
+  }; mat.customProgramCacheKey = () => 'surf' + (more ? more.toString().length : 0) + (one ? 'x' : ''); return mat;
 }

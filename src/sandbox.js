@@ -45,7 +45,7 @@ export class SpawnMenu {
       const it = new Item(g, kind, type, at.add({ x: rand(-.06, .06), y: 0, z: rand(-.06, .06) }), kind === 'junk' ? Q().setFromAxisAngle(V(0, 1, 0), p.yaw) : kind === 'gun' ? Q().setFromAxisAngle(V(0, 0, 1), Math.PI / 2) : undefined); it.spawned = true; this.made.push(it);
       if (kind === 'gun') { const d = GUNS[type]; if (d.mag) (p.spare[type] ||= []).push(...Array(d.mags).fill(d.cap)); else if (d.round) p.loose[type] = (p.loose[type] || 0) + d.loose; }
     }
-    g.audio.at('ui', p.eye, .8); $('tip').textContent = `${kind === 'npc' ? NPCS[type] : kind === 'junk' ? JUNK[type] : GUNS[type]?.short || MED[type]?.name || ARMOR[type]?.name || type} added. Z takes it back`;
+    g.audio.at('ui', p.eye, .8); $('tip').textContent = `${kind === 'npc' ? NPCS[type] : kind === 'junk' ? JUNK[type] : GUNS[type]?.short || MED[type]?.name || ARMOR[type]?.name || type} added. ${g.touch.on ? 'Undo last' : 'Z'} takes it back`;
   }
   undo() { const g = this.game; let o; while ((o = this.made.pop())) { if (o instanceof Item ? !o.dead : g.chars.includes(o)) break; } if (!o) return g.hud.toast('Nothing to take back'); if (o instanceof Item) { if (g.net && !g.net.claim(o)) return; o.dispose(); } else g.remove(o); g.audio.at('ui', g.player?.eye || g.cam.position, .7); g.hud.toast('Taken back'); }
   clean() { const g = this.game; for (const o of this.made) if (o instanceof Item) { if (!o.dead && (!g.net || g.net.claim(o))) o.dispose(); } else if (g.chars.includes(o)) g.remove(o); this.made.length = 0; for (const i of [...g.items]) if ((i.kind === 'mag' || i.kind === 'shell') && !i.holder && (!g.net || i.own === g.net.n)) i.dispose(); g.fx.clear(); $('tip').textContent = 'All cleaned up'; }
