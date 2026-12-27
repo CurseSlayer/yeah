@@ -51,19 +51,19 @@ export class Gadgets {
 
   // ---- mortar: rounds from the camp behind, some seconds after you ask ----
   mortar() {
-    const G = this.game, p = G.player; if (G.mode !== 'battle' && G.mode !== 'yard') return p.say('No mortar behind you here'); if (this.wait > 0) return p.say(`The mortar is ready in ${Math.ceil(this.wait)} seconds`); if (!p.conscious || p.surrender || p.cuffed) return;
-    const o = G.cam.position, f = V(0, 0, -1).applyQuaternion(G.cam.quaternion), h = G.phys.cast(V().copy(o).addScaledVector(f, .4), f, 300, STATIC | PROP); if (!h) return p.say('Look at the ground you want hit'); const at = V().copy(o).addScaledVector(f, h.t + .4), d = Math.hypot(at.x - p.eye.x, at.z - p.eye.z); if (d < 16) return p.say('Too close. Pick somewhere further away'); this.wait = MORTAR.wait; this.barrage(p, at, G.mode === 'battle' ? 5 : 3.4); G.voice(p, 'shout'); p.say(`Six rounds on the way, ${Math.round(d)} m out. Keep your head down`, 3.5);
+    const G = this.game, p = G.player; if (!G.war && G.mode !== 'yard') return p.say('No mortar behind you here'); if (this.wait > 0) return p.say(`The mortar is ready in ${Math.ceil(this.wait)} seconds`); if (!p.conscious || p.surrender || p.cuffed) return;
+    const o = G.cam.position, f = V(0, 0, -1).applyQuaternion(G.cam.quaternion), h = G.phys.cast(V().copy(o).addScaledVector(f, .4), f, 300, STATIC | PROP); if (!h) return p.say('Look at the ground you want hit'); const at = V().copy(o).addScaledVector(f, h.t + .4), d = Math.hypot(at.x - p.eye.x, at.z - p.eye.z); if (d < 16) return p.say('Too close. Pick somewhere further away'); this.wait = MORTAR.wait; this.barrage(p, at, G.war ? 5 : 3.4); G.voice(p, 'shout'); p.say(`Six rounds on the way, ${Math.round(d)} m out. Keep your head down`, 3.5);
   }
   barrage(by, at, spread, n = MORTAR.rounds) {
-    const G = this.game, side = by.team === 1 ? 1 : -1, home = G.mode === 'battle' ? V(side * 150, 4, 0) : V(at.x + side * 60, 4, at.z); for (let i = 0; i < n; i++) { const a = rand(6.283), r = spread * Math.sqrt(Math.random()) * (i ? 1 : 1.5); this.shells.push({ by, at: V(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), t: MORTAR.first + i * rand(.75, 1.15), fired: false, from: home, spin: rand(6), side }); }
+    const G = this.game, side = by.team === 1 ? 1 : -1, home = G.war ? V(side * (G.map.L.camp + 11), 4, 0) : V(at.x + side * 60, 4, at.z); for (let i = 0; i < n; i++) { const a = rand(6.283), r = spread * Math.sqrt(Math.random()) * (i ? 1 : 1.5); this.shells.push({ by, at: V(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), t: MORTAR.first + i * rand(.75, 1.15), fired: false, from: home, spin: rand(6), side }); }
     G.net?.ev('mortar', side > 0 ? 1 : 0, +at.x.toFixed(1), +at.y.toFixed(1), +at.z.toFixed(1), n);
   }
-  told(side, at, n) { const home = V(side * 150, 4, 0); for (let i = 0; i < clamp(n | 0, 0, 8); i++) this.shells.push({ ghost: true, at, t: MORTAR.first + i * .95, from: home, side }); }
+  told(side, at, n) { const home = V(side * ((G => G.war ? G.map.L.camp + 11 : 150)(this.game)), 4, 0); for (let i = 0; i < clamp(n | 0, 0, 8); i++) this.shells.push({ ghost: true, at, t: MORTAR.first + i * .95, from: home, side }); }
   // Is one about to land here? For people who would rather not be there
   danger(p) { for (const s of this.shells) if (s.t < 1.9) { const d = Math.hypot(s.at.x - p.x, s.at.z - p.z); if (d < 9) return [(p.x - s.at.x) / (d || 1), (p.z - s.at.z) / (d || 1)]; } return null; }
   // Bots on either side ask for it too, now and then, on people who stay in one place far from their own
   ask(dt) {
-    const G = this.game; if (G.mode !== 'battle' || G.over || G.net && !G.net.host || G.battle.pool.some(n => n <= 0)) return; for (const t of [0, 1]) { if ((this.call[t] -= dt) > 0) continue; this.call[t] = rand(5, 9); if (G.modeT < 30) continue; const own = G.chars.filter(c => c.team === t && c.alive && !c.surrender), eyes = own.filter(c => c.bot?.target?.alive && c.conscious); if (!eyes.length) continue; const b = eyes[Math.random() * eyes.length | 0], o = b.bot.target, at = o.pos(); if (o.vel.length() > 2 || own.some(c => c.pos().distanceTo(at) < 24)) continue; this.call[t] = rand(80, 140); this.barrage(b, V(at.x, at.y, at.z), 7.5, 4); G.voice(b, 'contact'); }
+    const G = this.game; if (!G.war || G.over || G.net && !G.net.host || G.battle.pool.some(n => n <= 0)) return; for (const t of [0, 1]) { if ((this.call[t] -= dt) > 0) continue; this.call[t] = rand(5, 9); if (G.modeT < 30) continue; const own = G.chars.filter(c => c.team === t && c.alive && !c.surrender), eyes = own.filter(c => c.bot?.target?.alive && c.conscious); if (!eyes.length) continue; const b = eyes[Math.random() * eyes.length | 0], o = b.bot.target, at = o.pos(); if (o.vel.length() > 2 || own.some(c => c.pos().distanceTo(at) < 24)) continue; this.call[t] = rand(80, 140); this.barrage(b, V(at.x, at.y, at.z), 7.5, 4); G.voice(b, 'contact'); }
   }
 
   // ---- cigarettes ----
@@ -94,7 +94,7 @@ export class Gadgets {
 
   // ---- every frame ----
   update(dt) {
-    const G = this.game; if (this.wait > 0 && (this.wait -= dt) <= 0 && G.player?.alive && G.mode === 'battle') G.hud.toast('The mortar is ready again. M'); this.ask(dt); if (!G.player?.alive) this.nvOn = false;
+    const G = this.game; if (this.wait > 0 && (this.wait -= dt) <= 0 && G.player?.alive && G.war) G.hud.toast('The mortar is ready again. M'); this.ask(dt); if (!G.player?.alive) this.nvOn = false;
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i]; s.t -= dt; if (!s.fired && s.t < 4.6) { s.fired = true; G.audio.at('mortar', s.from, 1.4); } if (!s.sung && s.t < 1.5) { s.sung = true; if (!s.ghost) { const h = G.phys.cast(_v.set(s.at.x, s.at.y + 45, s.at.z), DOWN, 90, STATIC | PROP); if (h) s.at.y = s.at.y + 45 - h.t + .1; } G.audio.at('incoming', s.at, 2.4); if (G.player?.alive && G.player.eye.distanceTo(s.at) < 14) { G.hud.toast('Incoming!', 1.4); } }
       if (s.t <= 0) { this.shells.splice(i, 1); if (!s.ghost) { G.net?.ev('boom', +s.at.x.toFixed(2), +s.at.y.toFixed(2), +s.at.z.toFixed(2), s.by?.idx ?? -1, 1.3); G.boomAt(s.at, G.chars.includes(s.by) ? s.by : null, 1.3); } }

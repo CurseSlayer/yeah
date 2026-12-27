@@ -90,6 +90,8 @@ export class FX {
   spray(at, dir, n) { this.blood(at, dir, n, 5.5); const h = this.game.phys.cast(at, dir, 3.2, STATIC); if (h && this.game.gore) this.splat(V().copy(at).addScaledVector(dir, h.t), h.n, rand(.35, .7) * (1.2 - h.t * .2)); }
   drop(at, v, rate) { this.addDrop(at, v, .004 + Math.min(.006, rate * .0015)); }
   gibs(at, dir, n) { for (let i = 0; i < n; i++) this.addDrop(at, V(dir.x, dir.y, dir.z).multiplyScalar(rand(1, 3)).add({ x: rand(-1.5, 1.5), y: rand(.5, 3), z: rand(-1.5, 1.5) }), rand(.014, .028)); }
+  // Something goes into the water
+  splash(p, k = 1) { for (let i = 0; i < 4 + k * 5; i++) this.particle(V(p.x + rand(-.15, .15), p.y + .03, p.z + rand(-.15, .15)), V(rand(-1, 1) * k, rand(1, 2.6) * k, rand(-1, 1) * k), .02, .05, rand(.25, .5), '#a9bcc2', .55, .4, -8); this.particle(p, V(0, .3, 0), .1, .5 + k * .4, .5, '#c3d2d6', .3, 2, 0); }
   particle(p, v, s0, s1, life, color, a, drag = 1.5, rise = 0) { if (this.pt.list.length < this.N) { const c = new THREE.Color(color); if (!(c.r > .7 && c.b < .5 * c.r)) c.multiplyScalar(this.game.dark ? .07 : this.game.wet ? .6 : 1); this.pt.list.push({ p: V(p.x, p.y, p.z), v, s0, s1, life, t: 0, c, a, drag, rise }); } } // smoke takes the light of the hour, fire makes its own
   puff(at, n, k, color) { for (let i = 0; i < k; i++) this.particle(at, V(n.x, n.y, n.z).multiplyScalar(rand(.4, 2.2)).add({ x: rand(-.4, .4), y: rand(-.1, .6), z: rand(-.4, .4) }), .04, rand(.25, .5), rand(.4, .9), color, .5, 4); }
   impact(p, n, surf, dir, isStatic) {

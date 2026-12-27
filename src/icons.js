@@ -3,24 +3,25 @@ import * as THREE from 'three';
 import { Kit } from './mesh.js';
 import { GUNS, magGeo, itemMat, medLook, junkMat, ballGeo, BALLS } from './items.js';
 import { propShape } from './props.js';
-import { buildSegments, bodyMat, outfit, pressHair } from './charmesh.js';
+import { buildSegments, bodyMat, outfit, pressHair, camoTag, dice } from './charmesh.js';
 import { REST, girth, shape, fatten } from './character.js';
 import { ATT, SLOTS, fit, dress, bare } from './attach.js';
 import { vestKit, helmKit, visor, HELMS } from './armor.js';
 import { Face } from './face.js';
+import { hatKit } from './uniforms.js';
 
 const cache = {}; let rig;
 function figure(o, lying, face) {
-  const g = new THREE.Group(), s = buildSegments(o), { k, fat } = shape(o.cm, o.build), wide = 1 + fat * .06, coat = geo => { geo.setAttribute('camo', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1)); return new THREE.Mesh(geo, bodyMat()); };
+  const g = new THREE.Group(), s = buildSegments(o), { k, fat } = shape(o.cm, o.build), wide = 1 + fat * .06, coat = (geo, camo, c) => { camoTag(geo, camo, c); return new THREE.Mesh(geo, bodyMat()); };
   for (const [n, c] of REST) {
     const m = new THREE.Mesh(fatten(s[n], n, fat), bodyMat()), w = girth(n, fat); m.position.set(c[0] * k * wide, (c[1] - .9) * k, c[2] * k); m.scale.set(k * 1.05 * w, k, k * 1.05 * w); g.add(m);
-    if (n === 'chest' && o.vest) m.add(coat(fatten(vestKit(o, o.vest).geo(), 'chest', fat))); if (n === 'head' && !o.hood) { const f = new Face(o); f.update(9, { pain: 0, fear: 0, effort: 0, daze: 0, pale: 0, alive: true, awake: true, ...face }); m.add(f.mesh); if (o.helm) { pressHair(s[n], true, 1); m.add(coat(helmKit(o, o.helm).geo())); if (HELMS[o.helm].face) m.add(visor()); } }
+    if (n === 'chest' && o.vest) m.add(coat(fatten(vestKit(o, o.vest).geo(), 'chest', fat), 0, '#000')); if (n === 'head' && !o.hood) { const f = new Face(o); f.update(9, { pain: 0, fear: 0, effort: 0, daze: 0, pale: 0, alive: true, awake: true, ...face }); m.add(f.mesh); if (o.helm) { pressHair(s[n], true, 1); m.add(coat(helmKit(o, o.helm).geo(), o.camo === 1 ? 0 : o.camo, o.pot || '#4c4f3a')); if (HELMS[o.helm].face) m.add(visor()); } else if (o.hat) { pressHair(s[n], true, 1); o.rnd = dice(o.seed + 5); m.add(coat(hatKit(o).geo(), o.camo, o.top)); } }
   } if (lying) g.rotation.z = 1.4; return g;
 }
 const DOLL = { dummy: [4, 7, 188, 40], enemy: [1, 21, 186, 40], friend: [0, 8, 188, 40], civilian: [3, 5, 178, 45], corpse: [3, 31, 180, 50], heavy: [1, 21, 200, 78, 3, 3], big: [4, 7, 206, 100], small: [4, 7, 162, 0] };
-const dress1 = ([team, seed, cm, build, vest, helm]) => { const o = outfit(team, seed); Object.assign(o, { cm, build }); if (vest) o.vest = vest; if (helm) o.helm = helm; return o; };
+const dress1 = ([team, seed, cm, build, vest, helm, uni, job]) => { const o = outfit(team, seed, false, uni, job); Object.assign(o, { cm, build }); if (vest) o.vest = vest; if (helm) o.helm = helm; return o; };
 function model(kind, type, opt) {
-  if (kind === 'body') { const f = opt.fig, o = Object.assign(outfit(f.team, f.seed), f); return figure(o); }
+  if (kind === 'body') { const f = opt.fig, o = Object.assign(outfit(f.team, f.seed, f.war, f.uni), f); return figure(o); }
   if (kind === 'npc') return figure(dress1(DOLL[type]), type === 'corpse', type === 'corpse' ? { alive: false, pale: .8 } : {}); let k = new Kit(), mat = itemMat();
   if (kind === 'armor') { (type[0] === 'v' ? vestKit : helmKit)({ kit: '#3b4a38', pot: '#4c4f3a' }, +type[4]).g.forEach(g => k.g.push(g)); const m = new THREE.Mesh(k.geo(), mat); if (type === 'helm3') m.add(visor()); return m; }
   if (kind === 'att') { const [s, v] = type.split(':'), on = v === '4' && s === 'muzzle' ? 'shotgun' : 'rifle', a = bare(on); a[SLOTS.indexOf(s)] = +v; const d = fit(on, a); if (s === 'mag') return new THREE.Mesh(magGeo(d), mat); dress(k, d); return new THREE.Mesh(k.geo(), mat); }

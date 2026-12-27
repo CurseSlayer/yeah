@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit, loft, dense, plate, made, PLAIN, METAL, POLY, CLOTH, SKIN as FLESHY, LEATHER, HAIR as HAIRY } from './mesh.js';
 import { surfaced } from './surface.js';
 import { rand, clamp } from './physics.js';
+import { dressUp, camoGLSL, backpack, scarf, belts, leaves } from './uniforms.js';
 
 const SKIN = ['#c98d6b', '#ba7d5b', '#d6a183', '#9b6443', '#6e452c'];
 const HAIR = ['#16110e', '#2a1c12', '#6b4826', '#171312', '#6d6762'];
@@ -12,7 +13,8 @@ const FLESH = '#5e0a0a', BONE = '#d9cdb0';
 export function dice(seed) { let s = (seed * 2654435761 + 97) >>> 0; const r = (a = 1, b) => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; const u = ((t ^ t >>> 14) >>> 0) / 4294967296; return b === undefined ? u * a : a + u * (b - a); }; r.pick = l => l[r() * l.length | 0]; return r; }
 
 // Clothes, face, height in centimetres and build from 0 (thin) to 100 (very heavy). vest and helm are what this sort of person usually wears: see armor.js
-export function outfit(team, seed = Math.random() * 1e6 | 0, war = false) {
+// uni is a uniform from uniforms.js, or 0 for whatever the side wears; job shows in what they carry
+export function outfit(team, seed = Math.random() * 1e6 | 0, war = false, uni = 0, job = '') {
   const rnd = dice(seed), pick = rnd.pick, bell = () => (rnd() + rnd() + rnd()) / 3, o = { seed, skin: pick(SKIN), hair: pick(HAIR), eye: pick(['#2d4a63', '#3b2616', '#3b2616', '#46583a', '#4b5a62']), team, vest: 0, helm: 0, kit: '#2c2f22', style: 'plain', camo: 0, cm: Math.round(164 + bell() * 42), build: Math.round(clamp(bell() * 104 - 8, 0, 100)), beard: rnd() < .34 };
   if (team === 0) { // response group: camo fatigues, blue or green plate vest, helmet, balaclava
     const g = rnd() < .4;
@@ -31,7 +33,7 @@ export function outfit(team, seed = Math.random() * 1e6 | 0, war = false) {
     o.boot = pick(['#17110d', '#3a2a1c', '#d8d4c8']);
   } else if (team === 4) Object.assign(o, { top: '#d0a02c', leg: '#d0a02c', hair: '#d0a02c', boot: '#1c1c1e', glove: '#1c1c1e', beard: false }); // crash-test dummy
   else Object.assign(o, { style: 'shirt', top: '#f0ece0', shirt: '#f0ece0', leg: '#23262b', boot: '#17110d', beard: true });
-  const c = dice(seed + 7); o.cut = team === 4 ? 0 : c.pick(team === 3 ? [1, 2, 2, 3, 3, 4, 5] : [1, 1, 2, 2, 3, 5]); if (o.cut === 4) o.beard = false; if (!SKIN.includes(o.skin)) o.skin = SKIN[0]; return o; // the haircut: see hairAt
+  const c = dice(seed + 7); o.cut = team === 4 ? 0 : c.pick(team === 3 ? [1, 2, 2, 3, 3, 4, 5] : [1, 1, 2, 2, 3, 5]); if (o.cut === 4) o.beard = false; if (!SKIN.includes(o.skin)) o.skin = SKIN[0]; o.rnd = dice(seed + 31); return team < 2 ? dressUp(o, uni, job, dice(seed + 19), war) : o; // the haircut: see hairAt
 }
 
 // ---- heads ----
@@ -134,6 +136,7 @@ export function buildSegments(o) {
     if (o.style !== 'coat') { const c = o.style === 'shirt' ? '#26301f' : '#7a3a2a', low = o.style === 'shirt' ? -.15 : -.085, W = v => (v < .06 ? .004 + v * .22 : v > .9 ? .013 : .019 - v * .009); k.of(CLOTH).add(...cloth(low, .195, v => -W(v), W, .009, c, 4)).ball(.014, c, 0, .2, chestZ(0, .2) - .006, [.95, .85, .7], 8); }
     k.of(CLOTH); collar(o.shirt, .03, .28);
   } else if (!dummy) { if (ph < 3) { collar(top, .03, .25); placket(top, ph < 1.5 ? .06 : -.23, .19, ph < 1.5 ? 3 : 7); } else k.of(CLOTH).add(new THREE.TorusGeometry(.0665, .0055, 7, 28).rotateX(Math.PI / 2 - .14), shade(top, .85), 0, .226, .011); }
+  if (o.scarf && !dummy) scarf(k, o.scarf); if (o.belts) belts(k); if (o.pack) backpack(k, o); if (o.leaves) { const S = [], r = o.rnd; for (let i = 0; i < 150; i++) { const a = r(-.35, Math.PI + .35), y = r(-.2, .2), q = y > .12 ? .9 : 1.04, nx = Math.cos(a), nz = Math.sin(a); S.push([nx * .19 * q, y + .02, .02 + nz * .15 * q, nx, nz]); } leaves(k, o, S, r, .12); }
   k.of(); out.chest = k;
 
   // ---- head ----
@@ -151,6 +154,8 @@ export function buildSegments(o) {
     k = new Kit(); { const f = F(y => .0048 * near(y, -.12, .05) + .0032 * near(y, .09, .045) + .0008, 165, ph + sx); tube(k, [[-.158, .043, .044, 0, .001, top], [-.145, .0455, .0465, 0, .001, top], [-.09, .05, .0535, 0, -.001, top], [-.02, .054, .058, 0, -.003, top], [.04, .0565, .0605, sx * -.001, 0, top], [.08, .0555, .0615, sx * -.006, .002, top], [.112, .049, .057, sx * -.015, .004, top], [.138, .037, .046, sx * -.029, .007, top], [.155, .02, .028, sx * -.044, .009, top]], 34, 22, 0, f); }
     if (o.stripe) for (const e of [-.011, 0, .011]) stripe(k, y => sx * (y > .04 ? .0575 - (y - .04) * .19 : .0495 + (y + .15) * .042), e, -.145, .15, o.stripe);
     if (mil) { k.of(CLOTH).box(.006, .062, .066, '#3f5261', sx * .062, .055, 0).box(.007, .03, .044, '#c8a24a', sx * .062, .058, 0).box(.0075, .02, .034, '#1c2a33', sx * .062, .058, 0).of(); } else if (war) k.of(CLOTH).add(loft([[.0, .058, .0615, 0, -.002, '#8a1f1a'], [.004, .0595, .063, 0, -.002, '#8a1f1a'], [.036, .0595, .064, 0, -.001, '#8a1f1a'], [.04, .058, .0625, 0, -.001, '#8a1f1a']], 20), null).of();
+    if (o.cross && s === 'L') { k.of(CLOTH).add(loft([[-.05, .056, .059, 0, -.002, '#e9e6da'], [-.046, .0585, .0615, 0, -.002, '#e9e6da'], [.004, .0605, .0645, 0, -.002, '#e9e6da'], [.008, .0585, .0625, 0, -.002, '#e9e6da']], 22), null).of(PLAIN).box(.003, .032, .011, '#b3261e', sx * .061, -.02, -.002).box(.003, .011, .032, '#b3261e', sx * .061, -.02, -.002).of(); }
+    if (o.leaves) { const S = [], r = o.rnd; for (let i = 0; i < 26; i++) { const a = r(-1.2, 1.2), y = r(-.13, .13), nx = sx * Math.cos(a), nz = Math.sin(a); S.push([nx * .058, y + .02, nz * .06, nx, nz]); } leaves(k, o, S, r, .085); }
     if (bare) k.of(CLOTH).add(loft([[-.17, .05, .051, 0, .001, top], [-.166, .0535, .0545, 0, .001, top], [-.128, .0535, .055, 0, .001, top], [-.122, .05, .051, 0, .001, top]], 20, 0, F(() => .0016, 200, ph)), null).of(); out['uarm' + s] = k;
 
     k = new Kit(); if (bare) tube(k, [[-.142, .025, .031, 0, 0, sk], [-.12, .0255, .0315, 0, 0, sk], [-.06, .032, .036, 0, .001, sk], [.02, .0405, .043, 0, .001, sk], [.075, .044, .0465, 0, .001, sk], [.13, .0425, .0435, 0, .002, sk], [.145, .041, .042, 0, .001, sk]], 26, 22, 0, (a, y) => .0012 * Math.sin(a * 3 + 1) * near(y, -.03, .09)); else { tube(k, [[-.128, .036, .039, 0, 0, top], [-.1, .0365, .0395, 0, 0, top], [-.04, .0405, .043, 0, 0, top], [.04, .0455, .0485, 0, 0, top], [.1, .0465, .048, 0, .001, top], [.13, .0458, .0468, 0, .001, top], [.145, .0435, .0445, 0, .001, top]], 32, 22, 0, F(y => .0045 * near(y, .11, .045) + .0036 * near(y, -.09, .035) + .0007, 170, ph * 2 + sx)); k.of(CLOTH).add(loft([[-.137, .0325, .036, 0, 0, top], [-.134, .0375, .0405, 0, 0, top], [-.106, .0385, .0415, 0, 0, top], [-.102, .036, .039, 0, 0, top]], 20), null).of(); if (!o.glove) k.of(dummy ? POLY : FLESHY).add(loft([[-.15, .025, .031, 0, 0, sk], [-.12, .0255, .0315, 0, 0, sk]], 18), null).of(); }
@@ -179,6 +184,7 @@ export function buildSegments(o) {
 }
 const _red = new THREE.Color('#b0402e'), _blue = new THREE.Color('#5d4658');
 // Camouflage also belongs on the darker and lighter pieces cut from the same cloth
+export function camoTag(g, camo, ...l) { const c = g.attributes.color, u = g.attributes.surf, f = new Float32Array(c.count), L = l.map(h => new THREE.Color(h)); if (camo) for (let i = 0; i < c.count; i++) if ((!u || u.array[i] === CLOTH || !u.array[i]) && lum(c, i, ...L)) f[i] = camo; g.setAttribute('camo', new THREE.BufferAttribute(f, 1)); }
 const lum = (c, i, ...l) => l.some(k => { const r = c.getX(i) / k.r, g = c.getY(i) / k.g, b = c.getZ(i) / k.b; return r > .5 && r < 1.3 && Math.abs(r - g) < .06 && Math.abs(g - b) < .06; });
 function stripe(k, xAt, e, y0, y1, c) { const N = 14, P = [], I = [], s = Math.sign(xAt(0)); for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N, x = xAt(y) + s * .003; for (const z of [e - .0035, e + .0035]) P.push(x, y, z); } for (let i = 0; i < N; i++) { const a = i * 2; if (s > 0) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals(); k.of(CLOTH).add(g, c).of(); }
 
@@ -257,8 +263,8 @@ let _mat;
 export function bodyMat() {
   if (_mat) return _mat; const map = { value: camoTex() };
   return (_mat = surfaced(new THREE.MeshStandardMaterial({ vertexColors: true }), s => {
-    s.uniforms.camoMap = map; s.vertexShader = 'attribute float camo; varying float vCamo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCamo = camo;');
-    s.fragmentShader = 'uniform sampler2D camoMap; varying float vCamo;\n' + s.fragmentShader.replace('/*tint*/', `if (vCamo > .5) { vec3 w = pow(abs(normalize(vN0 + 1e-5)), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = vO * 1.75; vec3 m = texture2D(camoMap, q.zy).rgb * w.x + texture2D(camoMap, q.xz).rgb * w.y + texture2D(camoMap, q.xy).rgb * w.z;
-      bool g = vCamo > 1.5; vec3 c = g ? vec3(.62, .66, .34) : vec3(.5, .56, .62); c = mix(c, g ? vec3(.26, .3, .13) : vec3(.2, .25, .3), m.r); c = mix(c, g ? vec3(.36, .2, .1) : vec3(.09, .11, .14), m.g); c = mix(c, g ? vec3(.055, .05, .035) : vec3(.86, .92, .96), m.b); diffuseColor.rgb *= c * 1.35; }\n`);
+    s.uniforms.camoMap = map; s.vertexShader = 'attribute float camo; flat varying float vCamo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCamo = camo;');
+    s.fragmentShader = 'uniform sampler2D camoMap; flat varying float vCamo;\n' + camoGLSL() + s.fragmentShader.replace('/*tint*/', `if (vCamo > .5) { vec3 w = pow(abs(normalize(vN0 + 1e-5)), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = vO * 1.75; if (vCamo > 2.5) { int i = int(vCamo + .5); diffuseColor.rgb *= camoAt(q.zy, i) * w.x + camoAt(q.xz, i) * w.y + camoAt(q.xy, i) * w.z; } else { vec3 m = texture2D(camoMap, q.zy).rgb * w.x + texture2D(camoMap, q.xz).rgb * w.y + texture2D(camoMap, q.xy).rgb * w.z;
+      bool g = vCamo > 1.5; vec3 c = g ? vec3(.62, .66, .34) : vec3(.5, .56, .62); c = mix(c, g ? vec3(.26, .3, .13) : vec3(.2, .25, .3), m.r); c = mix(c, g ? vec3(.36, .2, .1) : vec3(.09, .11, .14), m.g); c = mix(c, g ? vec3(.055, .05, .035) : vec3(.86, .92, .96), m.b); diffuseColor.rgb *= c * 1.35; } }\n`);
   }));
 }

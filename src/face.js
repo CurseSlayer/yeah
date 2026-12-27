@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { V, clamp, lerp, rand } from './physics.js';
 import { faceZ } from './charmesh.js';
 import { surfaced } from './surface.js';
+import { squash } from './wounds.js';
 
 const EYE = [.031, .008, -.0785], R = .0142, N = 8, C = h => new THREE.Color(h), _c = new THREE.Color(), _g = V();
 const RED = C('#6e0f10'), GUM = C('#3a0a0c'), TOOTH = C('#d8d0b8'), WHITE = C('#c9c1b2'), PALE = C('#b9ad98'), GREY = C('#8b8a80'), BRUISE = C('#4b2743'), DEAD = C('#1d0506'), SHOT = C('#c98a80'), LIP = C('#8f3f38'), COLD = C('#6d6a78');
@@ -12,7 +13,7 @@ let _m; const mat = () => (_m ||= surfaced(new THREE.MeshStandardMaterial({ vert
 const HAIRS = 10, WET = 9, FLESHY = 5;
 export class Face {
   constructor(o) {
-    this.o = o; this.skin = C(o.skin); this.hair = C(o.team === 4 ? '#1c1c1e' : o.hair); this.iris = C(o.eye || '#3b2616'); this.dents = []; this.swell = { R: 0, L: 0 }; this.gone = { R: false, L: false }; this.mouthBlood = 0;
+    this.o = o; this.skin = C(o.skin); this.hair = C(o.team === 4 ? '#1c1c1e' : o.hair); this.iris = C(o.eye || '#3b2616'); this.dents = []; this.blows = []; this.swell = { R: 0, L: 0 }; this.gone = { R: false, L: false }; this.mouthBlood = 0;
     this.s = { lid: 0, squint: 0, brow: 0, tilt: 0, open: 0, wide: 1, corner: 0, grit: 0, crease: 0, gx: 0, gy: 0, pale: 0, odd: 0 }; this.key = ''; this.blink = rand(1, 4); this.gazeT = 0; this.g = [0, 0]; this.wince = 0; this.talk = 0; this.t = rand(9);
     this.p = []; this.c = []; this.i = []; this.m = []; this.kd = FLESHY; this.build(this.s); const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('surf', new THREE.Float32BufferAttribute(this.m, 1)); g.setIndex(this.i); g.computeVertexNormals(); this.mesh = new THREE.Mesh(g, mat()); this.mesh.receiveShadow = true;
   }
@@ -48,7 +49,10 @@ export class Face {
     this.sheet(N, 3, (u, w) => { const a = Up(u); onFace(X(u) * (1 + w * .06), a + w * .0062 * (1 - bend(u) * .6), .0036 + .0032 * Math.sin(w * 3) * (1 - bend(u) * .7), w === 1 ? skin : lipC); }); this.sheet(N, 3, (u, w) => { const a = Lo(u); onFace(X(u) * (1 + w * .04), a - w * .0078 * (1 - bend(u) * .6), .0036 + .0042 * Math.sin(w * 3) * (1 - bend(u) * .7), w === 1 ? skin : lipC); });
     if (blood > .15) { const x0 = W * .7, run = .012 + blood * .035; this.sheet(1, 4, (u, w) => onFace(x0 + (u - .5) * .0055 * (1 - w * .5) + w * .003, Yc(.85) - .002 - w * run, .0046, RED)); } else this.sheet(1, 4, () => this.v(0, y0, faceZ(0, y0), skin));
     for (const d of this.dents) for (let i = 0; i < this.p.length; i += 3) { _g.set(this.p[i] - d.p.x, this.p[i + 1] - d.p.y, this.p[i + 2] - d.p.z); const l = _g.dot(d.d), q = _g.addScaledVector(d.d, -l).length(); if (d.hole && Math.hypot(q, l) < d.r * 1.35) { const a = .8 * clamp((1.35 - Math.hypot(q, l) / d.r) * 1.8, 0, 1); this.c[i] = lerp(this.c[i], .17, a); this.c[i + 1] = lerp(this.c[i + 1], .012, a); this.c[i + 2] = lerp(this.c[i + 2], .012, a); } if (q < d.r && l < d.r * 1.3 && l > -d.r) { const e = (1 - (q / d.r) ** 2) ** 2; this.p[i] += d.d.x * d.h * e; this.p[i + 1] += d.d.y * d.h * e; this.p[i + 2] += d.d.z * d.h * e; if (d.hole && q < d.r * .5) { const a = Math.min(1, (1 - q / d.r) * 1.5); this.c[i] = lerp(this.c[i], DEAD.r, a); this.c[i + 1] = lerp(this.c[i + 1], DEAD.g, a); this.c[i + 2] = lerp(this.c[i + 2], DEAD.b, a); } } }
+    for (const b of this.blows) for (let i = 0; i < this.p.length; i += 3) { const f = squash(_g.set(this.p[i], this.p[i + 1], this.p[i + 2]), b); this.p[i] = _g.x; this.p[i + 1] = _g.y; this.p[i + 2] = _g.z; if (!b.red) continue; const a = clamp(f * 3, 0, 1) * clamp(1.5 - b.a * 1.3, 0, .92); this.c[i] = lerp(this.c[i], .16, a); this.c[i + 1] = lerp(this.c[i + 1], .01, a); this.c[i + 2] = lerp(this.c[i + 2], .01, a); }
   }
+  // The bone behind the face gave way
+  caved(b) { this.blows.push(b); this.key = ''; for (const e of ['R', 'L']) { const x = EYE[0] * (e === 'R' ? 1 : -1), v = V(x, EYE[1], EYE[2]), f = squash(v, b); if (f > .55 && b.red) this.gone[e] = true; else this.swell[e] = Math.min(1, this.swell[e] + b.k * .8); } if (b.p.z < 0) this.mouthBlood = 1; }
   // Something struck the head at p (head space, unscaled) going along d
   struck(p, d, r, h, hole, blunt) {
     this.dents.push({ p: p.clone(), d: d.clone(), r, h, hole }); this.key = ''; for (const e of ['R', 'L']) { const x = EYE[0] * (e === 'R' ? 1 : -1), q = Math.hypot(p.x - x, p.y - EYE[1]); if (p.z > -.03) continue; if (hole && q < .012 + r * .4) this.gone[e] = true; else if (blunt && q < .05) this.swell[e] = Math.min(1, this.swell[e] + blunt * (1 - q / .06)); } if (p.z < -.03 && Math.hypot(p.x, p.y + .053) < .04) this.mouthBlood = Math.max(this.mouthBlood, .8);

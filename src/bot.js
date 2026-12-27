@@ -1,33 +1,34 @@
 // Bots drive the same physical body the player does: they only set look angles, move keys and mouse buttons.
-import { V, clamp, rand, pick, angDiff, STATIC, PROP, CHARS, charBit } from './physics.js';
+import { V, clamp, rand, pick, angDiff, STATIC, PROP, CHARS } from './physics.js';
 import { Tactics } from './tactics.js';
 
 export const POINTS = { inside: [[-9, -10], [-5, -14], [0, -8], [-12.5, -7], [6, -11], [12, -9], [-9, -2.8], [2, -2.8], [11, -2.8], [0, 1.5], [-9, 0.6], [9.5, 1.8], [6.4, -6]], yard: [[-6, 7.5], [4, 8], [-12, 17], [0, 14], [11, 12], [8, 20], [-18, 5], [-19, -8]] };
 
 export class Bot {
-  constructor(game, c, skill = 1) { Object.assign(this, { game, c, skill, target: null, seen: 0, lost: 99, last: null, suspects: new Set(), path: null, pi: 0, goal: null, think: rand(.3), burst: 0, pause: 0, stuck: 0, err: V(), errT: 0, wait: 0, strafe: 1, strafeT: 0, nerve: rand(.3, 1), role: 'roam', aim: V(), idle: rand(6) }); c.bot = this; }
+  constructor(game, c, skill = 1) { Object.assign(this, { game, c, skill, target: null, seen: 0, lost: 99, last: null, suspects: new Set(), path: null, pi: 0, goal: null, think: rand(.3), burst: 0, pause: 0, stuck: 0, err: V(), errT: 0, wait: 0, strafe: 1, strafeT: 0, nerve: rand(.3, 1), role: 'roam', aim: V(), idle: rand(6), self: new Set([c]) }); c.bot = this; }
 
   sees(o) {
     const c = this.c, p = this.game.phys, far = this.range * this.dim(o); if (this.game.gadgets.blocks(c.eye, o.parts.chest.p)) return false;
     for (const part of ['chest', 'head', 'pelvis']) {
       const t = o.parts[part].p, d = V().subVectors(t, c.eye), L = d.length(); d.divideScalar(L); if (L > far) return false;
       let excl = null, from = c.eye.clone(), left = L + .1;
-      for (let i = 0; i < 3; i++) { const h = p.cast(from, d, left, STATIC | PROP | charBit(o.idx), excl); if (!h || h.meta.char === o || h.meta.veh && h.meta.veh === o.ride?.v) return true; if (h.meta.kind !== 'glass') break; excl = h.collider; from.addScaledVector(d, h.t); left -= h.t; }
+      for (let i = 0; i < 3; i++) { const h = p.cast(from, d, left, STATIC | PROP | o.bit, excl, undefined, this.self); if (!h || h.meta.char || h.meta.veh && h.meta.veh === o.ride?.v) return true; if (h.meta.kind !== 'glass') break; excl = h.collider; from.addScaledVector(d, h.t); left -= h.t; }
     }
     return false;
   }
   // At night only what is close, or lit, or firing, gives itself away
   dim(o) { const g = this.game; if (!g.dark) return g.wet ? .8 : 1; const i = o.gun; return i?.def.torch && i.lit || o.ride?.v.lights || g.time - (o.lastShot ?? -9) < 1.4 ? .9 : o.cig ? .5 : .34 + Math.min(.14, o.vel.length() * .03); }
-  get range() { return this.game.mode === 'battle' ? 92 : 48; }
+  get range() { return this.game.war ? 92 : 48; }
   // On the mounted gun, or just along for the ride. Out again when the driver has gone
   riding(dt) {
-    const c = this.c, g = this.game, { v, i } = c.ride, gun = v.T.gun, on = v.T.seats[i].k === 'gun'; if (!v.seats[0] || v.seats[0].bot) { this.off = (this.off || 0) + dt; if (this.off > 1.6) { this.off = 0; c.press('R', false); return g.motor.leave(c); } } else this.off = 0; if (!on) { c.press('R', false); c.pitch *= .95; return; }
+    const c = this.c, g = this.game, { v, i } = c.ride, gun = v.T.gun, on = v.T.seats[i].k === 'gun'; if (!v.seats[0] || v.seats[0].bot) { this.off = (this.off || 0) + dt; if (this.off > 1.6) { this.off = 0; c.press('R', false); return g.motor.leave(c); } } else if (!on && i && (Math.hypot(v.body.linvel().x, v.body.linvel().z) < 2 || v.hp < 60)) { // people in the back jump down once it has stopped somewhere worth fighting for, or is about to burn
+      this.off = (this.off || 0) + dt; const p = v.obj.position, B = g.battle, hot = v.hp < 60 || B?.on !== false && B.flags?.some(f => f.own !== c.team && Math.hypot(f.x - p.x, f.z - p.z) < 26) || g.chars.some(o => g.foes(c, o) && o.alive && o.conscious && o.pos().distanceTo(p) < 45); if (this.off > (hot ? 1 + i * .25 : 14)) { this.off = 0; this.walkT = g.time + 25; c.press('R', false); return g.motor.leave(c); } } else this.off = 0; if (!on) { c.press('R', false); c.pitch *= .95; return; }
     const from = v.world(...gun.at), hit = o => { const d = V().subVectors(o.parts.chest.p, from), L = d.length(); return L < this.range * this.dim(o) && !g.gadgets.blocks(from, o.parts.chest.p) && !g.phys.cast(from, d.divideScalar(L), L - .3, STATIC); };
     this.think -= dt; this.lost += dt; if (this.think <= 0) { this.think = rand(.15, .3); let best = null, bs = 1e9; for (const o of g.chars) { if (!g.foes(c, o) || !o.alive || !o.conscious || o.surrender || o.cuffed) continue; const d = o.pos().distanceTo(from); if (d < bs && hit(o)) { bs = d; best = o; } } if (best !== this.target) this.seen = 0; this.target = best; if (best) { this.last = best.pos().clone(); this.lost = 0; } }
     const t = this.target; let look = null; if (t) { this.seen += dt; this.errT -= dt; if (this.errT <= 0) { this.errT = rand(.3, .6); const k = (.4 + v.body.linvel().x ** 2 * .004) * (.4 + from.distanceTo(t.pos()) * .035) * clamp(1.5 - this.seen * .3, .5, 1.5); this.err.set(rand(-k, k), rand(-k, k) * .6, rand(-k, k)); } look = V().copy(t.parts.chest.p).add(this.err); } else if (this.last && this.lost < 6) look = V(this.last.x, this.last.y + .4, this.last.z);
     if (look) { const d = look.sub(from), y = Math.atan2(-d.x, -d.z), p = Math.atan2(d.y, Math.hypot(d.x, d.z)), k = Math.min(1, dt * 5); c.yaw += angDiff(y, c.yaw) * k; c.pitch += (p - c.pitch) * k; this.pause -= dt; const near = Math.abs(angDiff(y, c.yaw)) < .06 && t && this.seen > .5; if (near && this.pause <= 0) { this.burst += dt; c.press('R', true); if (this.burst > rand(.4, 1.2)) { this.burst = 0; this.pause = rand(.4, 1); } } else c.press('R', false); } else { c.press('R', false); c.pitch *= .95; }
   }
-  hear(p) { if (this.game.mode === 'battle' && (this.lost < 4 || Math.random() < .6)) return; if (!this.target && this.role !== 'dummy') { this.last = V(p.x, p.y, p.z); this.lost = 0; this.alert = 3; this.path = null; } }
+  hear(p) { if (this.game.war && (this.lost < 4 || Math.random() < .6)) return; if (!this.target && this.role !== 'dummy') { this.last = V(p.x, p.y, p.z); this.lost = 0; this.alert = 3; this.path = null; } }
   go(x, z) { const p = this.c.pos(); this.path = this.game.map.path(p.x, p.z, x, z); this.pi = 1; this.goal = [x, z]; }
 
   update(dt) {
@@ -66,10 +67,10 @@ export class Bot {
     if (gun && t && this.seen > .55 / this.skill + .15) {
       const muzzle = V(0, 0, -1).applyQuaternion(gun.body.rotation()), to = V().subVectors(look, gun.body.translation()), d = to.length(); to.normalize();
       if (muzzle.dot(to) > Math.cos(.035 + .22 / d) && this.pause <= 0) { if (gun.chambered) { fire = true; if (!gun.fireAuto) { this.click = !this.click; fire = this.click; if (fire) this.pause = gun.def.pump ? .15 : rand(.28, .55); } else { this.burst += dt; if (this.burst > rand(.18, .55)) { this.burst = 0; this.pause = rand(.4, 1); fire = false; } } } }
-      const mate = g.phys.cast(gun.world(gun.def.muzzle), muzzle, d, CHARS & ~charBit(c.idx)); if (mate?.meta.char && !g.foes(c, mate.meta.char)) fire = false;
+      const mate = g.phys.cast(gun.world(gun.def.muzzle), muzzle, d, CHARS, undefined, undefined, this.self); if (mate?.meta.char && !g.foes(c, mate.meta.char)) fire = false;
     }
     if (this.phase === 'hide' && this.inCover() && !this.spotTo && d0 > 5) fire = false; if (c.jolt > .55) fire = false;
-    if (!t && this.wasSupp && gun?.chambered && look && !this.spotTo && this.phase === 'peek') { this.burst += dt; if (this.pause <= 0 && c.fwd.dot(V().subVectors(look, c.eye).normalize()) > .995) { fire = gun.fireAuto || (this.click = !this.click); if (this.burst > rand(.15, .4)) { this.burst = 0; this.pause = rand(.5, 1.3); } } const m = g.phys.cast(gun.world(gun.def.muzzle), c.fwd, 60, CHARS & ~charBit(c.idx)); if (m?.meta.char && !g.foes(c, m.meta.char)) fire = false; }
+    if (!t && this.wasSupp && gun?.chambered && look && !this.spotTo && this.phase === 'peek') { this.burst += dt; if (this.pause <= 0 && c.fwd.dot(V().subVectors(look, c.eye).normalize()) > .995) { fire = gun.fireAuto || (this.click = !this.click); if (this.burst > rand(.15, .4)) { this.burst = 0; this.pause = rand(.5, 1.3); } } const m = g.phys.cast(gun.world(gun.def.muzzle), c.fwd, 60, CHARS, undefined, undefined, this.self); if (m?.meta.char && !g.foes(c, m.meta.char)) fire = false; }
     if (this.skyFire) fire = this.skyFire; if (fire) this.shotT = g.time; c.press('R', fire);
     if (gun && !c.acts.length && !c.auto) {
       const single = gun.def.pump || gun.def.brk, loose = c.loose[gun.type] || 0;
@@ -88,9 +89,10 @@ export class Bot {
       ctl.crouch = this.duck && d > 6; ctl.mx = this.strafe * .8; ctl.mz = this.unarmed ? 1 : d > 17 ? .7 : d < 4 ? -.6 : 0; ctl.lean = c.acts.length ? 0 : this.strafe * .5;
       if (this.unarmed) { run = d > 2; if (d < 1.4) { if (Math.random() < dt * 1.6) c.kick(); this.jab = !this.jab; c.press('L', this.jab); } }
       this.path = null;
-    } else if (this.collect(dt)) ;
+    } else if (c.job === 'medic' && this.tend(dt)) run = ctl.sprint;
+    else if (this.collect(dt)) ;
     else {
-      ctl.crouch = false; ctl.ads = false;
+      ctl.crouch = false; ctl.ads = false; if (this.squad) this.heel();
       if (!this.path) {
         if (this.last && this.lost < 12 && this.role !== 'guard') { this.go(this.last.x, this.last.z); this.last = null; }
         else { this.idle -= dt; if (this.idle <= 0) { const n = this.nextGoal(); if (n) this.go(...n); this.idle = this.role === 'guard' ? rand(6, 14) : rand(1.2, 4.5); } else if (Math.random() < dt * .7) this.scan = c.yaw + rand(-1.3, 1.3); }
@@ -148,7 +150,7 @@ export class Bot {
     return l > 3 || !!this.path && this.pi < this.path.length - 1;
   }
   nextGoal() {
-    const g = this.game, c = this.c; if (g.mode === 'battle') return this.frontGoal();
+    const g = this.game, c = this.c; if (g.war) return this.frontGoal();
     if (this.post && this.role === 'guard') return Math.random() < .55 ? this.post : pick(POINTS.inside);
     if (this.role === 'escort' && g.player?.alive) { const p = g.player.pos(); return c.pos().distanceTo(p) > 3 ? [p.x + rand(-1.5, 1.5), p.z + rand(-1.5, 1.5)] : null; }
     const foes = g.chars.filter(o => g.foes(c, o) && o.conscious && !o.surrender && !o.cuffed);

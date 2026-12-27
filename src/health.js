@@ -140,4 +140,4 @@ export class Health {
   pack() { return [this.blood, this.pulse, this.o2, this.press * 100, Math.min(100, this.felt * 100), this.consc * 100].map(Math.round); }
 }
 const ZONE_WORD = p => p === 'head' ? 'neck' : p === 'chest' ? 'chest' : p === 'pelvis' ? 'groin' : `${p.endsWith('R') ? 'right' : 'left'} ${/arm|hand/.test(p) ? 'arm' : 'leg'}`;
-export const CAUSE = { brain: 'Killed by a head injury', head: 'Lost your head', heart: 'Wounded in the heart', neck: 'Broke your neck', blood: 'Bled out', aorta: 'Bled out', lungR: 'Could not breathe', lungL: 'Could not breathe', trachea: 'Choked', liver: 'Bled out inside', stomach: 'Bled out inside', guts: 'Bled out inside' };
+export const CAUSE = { crush: 'Your skull was crushed', brain: 'Killed by a head injury', head: 'Lost your head', heart: 'Wounded in the heart', neck: 'Broke your neck', blood: 'Bled out', aorta: 'Bled out', lungR: 'Could not breathe', lungL: 'Could not breathe', trachea: 'Choked', liver: 'Bled out inside', stomach: 'Bled out inside', guts: 'Bled out inside' };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser, on a computer or a phone. Fight 6 against 6 over a big battlefield with flags, cars, mortars, smoke and drones you fly yourself, including FPV ones, by day, in rain or at night. Or play raid, hostage, homicide and sandbox, against bots or online with friends. 41 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover and flank.">
+<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser, on a computer or a phone. Fight up to 20 against 20 for a river crossing with squads, medics, trucks, cars, mortars, smoke and drones you fly yourself, by day, in rain or at night. Or play a smaller battle, raid, hostage, homicide and sandbox, against bots or online with friends. 41 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover and flank.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap'; document.head.append(l); } // added this way, a slow font does not hold up the game</script>
 <link rel="stylesheet" href="style.css">
@@ -18,6 +18,7 @@
   <div id="top"><b id="score"></b><span id="flags" hidden><i>A</i><i>B</i><i>C</i></span><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
   <div id="feed" aria-live="polite"></div>
   <div id="fpv" hidden><b></b><i></i><span>LMB drop a grenade, RMB mark people, wheel zoom, E call it back, J your own eyes</span></div><p id="big"></p><p id="feel"></p><p id="ails"></p><p id="toast"></p><p id="prompt"></p>
+  <div id="sheet" hidden><canvas id="chartmap" width="1280" height="840" aria-label="Map of the battlefield"></canvas><p id="sheetnote"></p></div>
   <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
   <div id="hands"><div id="handL" class="hand"><b></b><span></span></div>
     <div id="body"><svg viewBox="0 0 60 120" aria-label="Body condition"><g>
@@ -65,6 +66,7 @@
         <fieldset class="modes"><legend>What to play</legend>
           <label><input type="radio" name="mode" value="yard" checked><b>Sandbox</b><span><i class="keyed">Hold <kbd>Q</kbd> and make</i><i class="thumbed">Make</i> anything: props, people, every weapon. No rules</span></label>
           <label><input type="radio" name="mode" value="battle"><b>Battlefield</b><span><i class="keyed">Six against six</i><i class="thumbed">Four against four</i> over a front the size of a village and the land around it. Five flags, cars to drive, a mortar to call. Wear them down</span></label>
+          <label><input type="radio" name="mode" value="front"><b>Grand battle</b><span><i class="keyed">Up to twenty a side</i><i class="thumbed">Nine against nine</i> for a river crossing: two towns, a bridge, an airfield, seven flags. Squads with medics and gunners, trucks to ride in, and a map to choose where you come back</span></label>
           <label><input type="radio" name="mode" value="homicide"><b>Homicide</b><span>Eight strangers. One is a murderer, one has a gun, and nobody knows who</span></label>
           <label><input type="radio" name="mode" value="raid"><b>Raid</b><span>Four against four, first to three rounds</span></label>
           <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
@@ -81,10 +83,12 @@
       <section data-page="bodypage" hidden><div id="tailor"><div id="mirror"><img id="portrait" alt="Your character" width="300" height="460"><button type="button" id="reface">Someone else</button></div><div>
         <h2>Your body</h2><p id="bodyline"></p>
         <label class="slide">Height<input type="range" name="cm" min="165" max="205" step="1" value="188"></label><label class="slide">Build<input type="range" name="build" min="0" max="100" step="1" value="38"></label>
+        <h2>Uniform</h2><div class="rack" id="r-uni"></div>
         <h2>Vest</h2><div class="rack" id="r-vest"></div><h2>Helmet</h2><div class="rack" id="r-helm"></div><p id="armorline"></p></div></div></section>
       <section data-page="options" hidden><h2>Options</h2><div class="grid">
         <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
         <label>Giving up<select name="yield"><option value="0">Nobody ever does</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
+        <label>Grand battle size<select name="crowd"><option value="0">To suit this device</option><option value="8">8 a side</option><option value="12">12 a side</option><option value="20">20 a side</option><option value="28">28 a side</option></select></label>
         <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
         <label>Detail<select name="detail"><option value="auto">Light on phones, full on computers</option><option value="light">Light</option><option value="full">Full</option></select></label>
         <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
@@ -122,6 +126,8 @@
       <dt><kbd>Wheel</kbd></dt><dd>Stretch a reaching arm, or turn the power of the 3-9x scope</dd>
       <dt><kbd>Shift</kbd></dt><dd>While aiming: hold your breath for a few steady seconds</dd>
       </dl><h2>Kit</h2><dl>
+      <dt><kbd>Q</kbd></dt><dd>In a battle: the map. If you die, <kbd>1</kbd> to <kbd>7</kbd> choose the flag you come back at</dd>
+      <dt><kbd>Z</kbd></dt><dd>In a grand battle, your squad: come with me, go where I am looking, do as you like</dd>
       <dt><kbd>M</kbd></dt><dd>Mortar: six rounds on the ground you are looking at. Works from the drone too</dd>
       <dt><kbd>O</kbd></dt><dd>Night-vision goggles</dd>
       <dt><kbd>I</kbd></dt><dd>Light a cigarette, or spit it out. Steadies the nerves for a while</dd>

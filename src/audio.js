@@ -10,7 +10,7 @@ export const CLIPS = {
   magin: [2, 0.6], boltback: [1, 0.5], boltfwd: [1, 0.55], shellin: [2, 0.45], case: [3, 0.35], step: [6, 0.45], thud: [3, 0.8], fall: [2, 0.9], punch: [3, 0.9],
   doorkick: [3, 1.1], creak: [2, 0.12], ping: [3, 0.45], crack: [3, 0.6], thunk: [3, 0.7], glass: [2, 0.9], gore: [3, 0.9], bone: [2, 0.9], pickup: [2, 0.35],
   cloth: [2, 0.3], tape: [1, 0.5], pin: [1, 0.5], ui: [1, 0.35], pain: [6, 0.7], death: [4, 0.8], smg: [5, 0.75], shotgun: [4, 1.2], supp: [2, 0.3],
-  battle: [3, 1.05], bullpup: [2, 0.9], light: [2, 0.6], autoshot: [2, 1.2], big: [2, 1.5], lever: [2, 1], drum: [3, 0.75], handcannon: [2, 1.1], tiny: [2, 0.4], supr: [2, 0.42], thump: [2, 1]
+  battle: [3, 1.05], bullpup: [2, 0.9], light: [2, 0.6], autoshot: [2, 1.2], big: [2, 1.5], lever: [2, 1], drum: [3, 0.75], handcannon: [2, 1.1], tiny: [2, 0.4], supr: [2, 0.42], thump: [2, 1], splash: [4, .5]
 };
 
 export class Audio {

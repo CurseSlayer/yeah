@@ -23,6 +23,29 @@ export function dent(geo, p, d, r, h, { core = CORE, rim = RIM, paint = 1, rough
 export const bruise = (geo, p, d, r, k) => dent(geo, p, d, r, -.004 * k, { core: BRUISE, rim: BRUISE, paint: .55 * k, rough: .15 });
 export const scorch = (geo, p, d, r, h) => dent(geo, p, d, r, h, { core: SOOT, rim: [.09, .085, .07], paint: .9 });
 
+// ---- caved in ----
+// Bone gives way as one piece: everything on the struck side is pushed back to a shallow bowl, and what is squeezed goes out sideways.
+// The same sum moves the skin, the face, the helmet and any wound that was already there, so they stay together.
+// b: { p, d, k, kind, r }, all in the part's own space. kind 0 is a skull, 1 the shaft of a limb, 2 a hand, a foot or a rib cage
+const wild = (x, y, z) => { const a = Math.sin(x * 97 + Math.sin(y * 83 + 1) * 1.9 + z * 31), b = Math.sin(y * 109 + Math.sin(z * 71 + 2) * 2.1 - x * 23), c = Math.sin(z * 121 + Math.sin(x * 89) * 1.7 + y * 37); return a * b * .55 + b * c * .45 + Math.sin(x * 283 + c * 2) * Math.sin(y * 311 + a * 2) * .3; };
+export function squash(v, b) {
+  const { p, d, k, r, kind } = b;
+  if (kind === 1) { // the shaft kinks and flattens where it broke
+    const y = (v.y - p.y) / (r * 1.15), f = k * Math.exp(-y * y), w = v.x * d.x + v.z * d.z, n = f * (1 + .5 * wild(v.x, v.y, v.z)); v.x += d.x * (r * .5 * f - w * .62 * n); v.z += d.z * (r * .5 * f - w * .62 * n); const u = v.x * -d.z + v.z * d.x; v.x += -d.z * u * .34 * f; v.z += d.x * u * .34 * f; v.y += r * .05 * n * Math.sign(y); return f;
+  }
+  const cx = 0, cy = kind ? 0 : .014 * r / .1, cz = 0, x = v.x - cx, y = v.y - cy, z = v.z - cz, u = -(x * d.x + y * d.y + z * d.z), px = x + d.x * u, py = y + d.y * u, pz = z + d.z * u, q = Math.hypot(px, py, pz), a = Math.hypot(px - (p.x - cx + d.x * b.u0), py - (p.y - cy + d.y * b.u0), pz - (p.z - cz + d.z * b.u0)) / r, neck = kind ? 1 : clamp((v.y + r * 1.02) / (r * .34), 0, 1), lim = r * (kind ? .5 - .55 * k : .74 - 1.06 * k) + r * (kind ? .34 : .5 + .22 * k) * a * a, n = wild(v.x, v.y, v.z);
+  let f = 0; b.a = a; if (u > lim) { const t = lim + (u - lim) * .1 + r * .06 * k * k * n, m = (u - t) * neck; f = clamp(m / (r * .4), 0, 1); v.x += d.x * m; v.y += d.y * m; v.z += d.z * m; } const out = 1 + (kind ? .16 : .15) * k * neck * clamp(1 - Math.abs(u) / (r * 1.4), 0, 1), e = out - 1; if (q > 1e-4) { v.x += px * e; v.y += py * e; v.z += pz * e; } return f;
+}
+export const blow = (p, d, k, r, kind) => { const b = { p: p.clone(), d: d.clone(), k, r, kind }; if (kind === 1) { b.d.y = 0; if (b.d.lengthSq() < 1e-4) b.d.set(1, 0, 0); b.d.normalize(); } b.u0 = -(p.x * d.x + (p.y - (kind ? 0 : .014 * r / .1)) * d.y + p.z * d.z); return b; };
+export function crush(geo, b, paint) {
+  const pos = geo.attributes.position, col = geo.attributes.color, nor = geo.attributes.normal; for (let i = 0; i < pos.count; i++) {
+    _p.fromBufferAttribute(pos, i); const f = squash(_p, b); if (f < .003) continue; pos.setXYZ(i, _p.x, _p.y, _p.z); _n.fromBufferAttribute(nor, i); const j = wild(_p.x * 2, _p.y * 2, _p.z * 2); _n.addScaledVector(b.d, -f * .7).add(_q3.set(j, wild(_p.y, _p.z, _p.x), -j).multiplyScalar(f * .45)).normalize(); nor.setXYZ(i, _n.x, _n.y, _n.z);
+    if (paint) { const e = b.kind === 1 ? f : clamp(1.15 - b.a * .95, 0, 1) * Math.min(1, f * 3), a = clamp(e * 1.7 - .5 + j * .55, 0, .96) * paint, c = e > .72 && j > -.25 ? CORE : RIM; col.setXYZ(i, lerp(col.getX(i), c[0], a), lerp(col.getY(i), c[1], a), lerp(col.getZ(i), c[2], a)); if (geo.wet && a > .3) geo.wet[i] = 1; }
+  }
+  pos.needsUpdate = col.needsUpdate = nor.needsUpdate = true; geo.boundingSphere = null;
+}
+const _q3 = V();
+
 let _m; const mat = () => (_m ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24, side: THREE.DoubleSide }));
 const cache = {};
 // The torn part itself, about 1 across, facing +Z: entry, exit, slash, crater (bone showing), plate (a hole in armour)
@@ -32,6 +55,10 @@ function hole(kind, v) {
   if (kind === 'entry') { fan(14, 0, .5, -.04, .05, '#120203', .1); fan(14, .46, .8, .06, .0, '#5e0b0b', .16); meat(4, .5, .09); }
   else if (kind === 'exit') { fan(16, 0, .62, -.1, .06, '#170203', .2); fan(16, .55, 1, .1, .0, '#6b0d0c', .3); meat(14, .75, .15); flaps(9, .62, .5, ['#7d1512', '#4d0808', '#a2574a'], .22); }
   else if (kind === 'crater') { fan(18, 0, .75, -.16, .02, '#1c0304', .2); fan(18, .7, 1.08, .06, .0, '#6b0d0c', .28); meat(16, .7, .16); shards(11, .85, .16, .12); flaps(7, .85, .36, ['#6b0f0d', '#8c3a30'], .16); }
+  else if (kind === 'cave') { // an opened skull: broken plates standing up round what was inside
+    fan(22, 0, .8, -.3, -.02, '#1a0304', .16); fan(22, .74, 1.12, .05, -.02, '#5e0b0b', .3); for (let i = 0; i < 26; i++) { const a = rnd(6.283), q = .62 * Math.sqrt(rnd()); k.ball(.13 * rnd(.6, 1.2), ['#8d4a46', '#a5655c', '#6d1f1e', '#7d1210', '#b07a6c'][i % 5], Math.cos(a) * q, Math.sin(a) * q, -.13 + rnd(.09), [1.2, .8, .6], 7); } shards(17, .84, .24, .13); shards(7, .45, .13, .0); flaps(11, .92, .42, ['#6b0f0d', '#8c3a30', '#a2574a'], .15); }
+  else if (kind === 'break') { // both ends of a bone, through the skin
+    fan(16, 0, .7, -.1, .0, '#170203', .22, .7); fan(16, .62, 1.1, .05, -.02, '#6b0d0c', .3, .7); meat(16, .65, .15); for (const s of [-1, 1]) { k.box(.17, .62, .16, '#dccfae', s * .07, s * .16, .2, .55 * s, .1, s * .34).box(.1, .1, .1, '#7d1512', s * .13, s * .42, .33); } shards(9, .5, .17, .26); flaps(7, .8, .36, ['#6b0f0d', '#8c3a30'], .16); }
   else if (kind === 'bone') { fan(14, 0, .6, -.05, .05, '#170203', .2); fan(14, .55, 1, .08, .0, '#6b0d0c', .25); meat(9, .6, .14); shards(5, .4, .2, .3); k.box(.2, .75, .18, '#e6dbc0', .05, .05, .22, .7, .2, .5); }
   else if (kind === 'slash') { fan(22, 0, .85, -.12, .03, '#1a0304', .08, .13); fan(22, .8, 1.12, .05, 0, '#7a1512', .1, .24); for (let i = 0; i < 9; i++) k.ball(.055 * rnd(.7, 1.3), i % 3 ? '#6b0f0d' : '#c99a6a', (i / 8 - .5) * 1.3, rnd(-.05, .05), .0, [1.4, .7, .4], 6); }
   else { fan(12, 0, .55, -.06, .05, '#060606', .12); fan(12, .5, 1, .07, 0, '#77735f', .3); flaps(7, .6, .3, ['#8a8468', '#4b4a40'], .16); }

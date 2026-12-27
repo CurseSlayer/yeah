@@ -1,0 +1,46 @@
+// The map in your pocket: where everybody of yours is, where you want to come back after a bad end, and what your own squad should do.
+import * as THREE from 'three';
+import { V, STATIC, PROP, clamp } from './physics.js';
+
+const $ = id => document.getElementById(id), INK = '#2a2620', SIDE = ['#2f6fa8', '#a83a2c'], ORDERS = { follow: 'Your squad is with you', hold: 'Your squad goes there and holds it', free: 'Your squad fights as it sees fit' };
+export class Staff {
+  constructor(game) {
+    this.game = game; this.on = false; this.t = 0; this.drawn = new Map(); this.el = $('sheet'); this.cv = $('chartmap'); this.cv.addEventListener('pointerdown', e => { if (this.tap(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); } });
+  }
+  get dead() { const G = this.game; return G.war && !G.over && G.phase === 'play' && !G.player?.alive && G.time - (G.deathT || 0) > 1.6; }
+  // A finger on the map: the nearest flag, or HQ
+  tap(cx, cy) {
+    const M = this.game.map, r = this.cv.getBoundingClientRect(); if (!this.dead || !M.L || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return false; const x = ((cx - r.left) / r.width * 2 - 1) * M.L.HX, z = ((cy - r.top) / r.height * 2 - 1) * M.L.HZ; let best = -1, bs = Math.max(34, 26 / r.width * M.L.HX * 2), h = 1e9; for (const s of [-1, 1]) h = Math.min(h, Math.hypot(x - s * M.L.camp, z)); M.L.FLAGS.forEach((f, i) => { const d = Math.hypot(f.x - x, f.z - z); if (d < bs && d < h) { bs = d; best = i; } }); if (best >= 0 || h < bs) this.want(best); return true;
+  }
+  open(on) { this.on = on && this.game.war; this.t = 0; }
+  // Where to come back: a flag we hold, or the camp (-1)
+  want(i) { const G = this.game, B = G.battle, t = G.humans().find(h => h.n === (G.net?.n ?? 0))?.side ?? G.opt.side; if (i >= 0 && !(B.flags[i]?.own === t)) { this.note = 'You can only come back at a flag your side holds'; this.t = 0; return; } this.note = ''; this.pick = i; this.t = 0; G.audio.at('ui', G.cam.position, .5); if (G.net && !G.net.host) G.net.ev('want', i); else for (const h of G.humans()) if (h.n === (G.net?.n ?? 0)) B.want[h.n] = i; }
+  key(code) { if (!this.dead || !/^Digit\d$/.test(code)) return false; const n = +code[5]; this.want(n > 0 && n <= this.game.map.L.FLAGS.length ? n - 1 : -1); return true; }
+
+  // ---- the squad ----
+  order() {
+    const G = this.game, p = G.player; if (G.mode !== 'front') return G.mode === 'battle' ? p.say('Nobody here takes orders from you') : undefined; const n = G.net?.n ?? 0, f = V(0, 0, -1).applyQuaternion(G.cam.quaternion), h = G.phys.cast(V().copy(p.eye).addScaledVector(f, .5), f, 170, STATIC | PROP), at = h && h.t < 9 ? null : V().copy(p.eye).addScaledVector(f, h ? h.t : 70);
+    const was = this.now || 'free', k = was === 'free' ? 'follow' : was === 'follow' && at ? 'hold' : was === 'hold' && at && G.time - this.orderT > 6 ? 'hold' : 'free'; this.now = k; this.orderT = G.time; if (at) this.spot = [at.x, at.z]; const o = [k, k === 'hold' ? +at.x.toFixed(1) : 0, k === 'hold' ? +at.z.toFixed(1) : 0]; if (G.net && !G.net.host) G.net.ev('order', ...o); else G.battle.order4(n, p.team, ...o); G.voice(p, k === 'hold' ? 'move' : 'contact'); p.say(ORDERS[k], 2.4);
+  }
+
+  // ---- the drawing ----
+  sheet(M) {
+    if (this.drawn.has(M)) return this.drawn.get(M); const { HX, HZ, lane } = M.L, K = 2, w = HX * 2, h = HZ * 2, c = document.createElement('canvas'); c.width = w * K; c.height = h * K; const s = document.createElement('canvas'); s.width = w; s.height = h; const g = s.getContext('2d'), im = g.createImageData(w, h), H = M.heights, W = w + 1, d = im.data, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = i - HX, z = j - HZ, y = H[j * W + i], sh = clamp(1 + (y - H[(j + 1) * W + i + 1]) * .16, .7, 1.22), lv = Math.abs(((y + 60) % 3) - 1.5) < .12 ? .9 : 1; let q = [208, 199, 166]; q = mix(q, [160, 172, 122], clamp(M.L.wood(x, z), 0, 1) * .75); if (M.L.ditch(x, z) < 1.6) q = [128, 104, 78]; const l = Math.abs(lane(x, z)); if (l < 2.7) q = l < 1.9 ? [238, 228, 196] : [130, 108, 80]; if (M.deep?.(x, y, z) > .15) q = [118, 150, 160]; const o = (j * w + i) * 4; for (let n = 0; n < 3; n++) d[o + n] = q[n] * sh * lv; d[o + 3] = 255; }
+    g.putImageData(im, 0, 0); const G = c.getContext('2d'); G.imageSmoothingEnabled = true; G.drawImage(s, 0, 0, w * K, h * K); G.fillStyle = '#4b423a'; for (const r of M.rooms) G.fillRect((r[0] - r[2] + HX) * K, (r[1] - r[3] + HZ) * K, r[2] * 2 * K, r[3] * 2 * K); G.fillStyle = '#5c6b46a0'; for (const t of M.trees) { G.beginPath(); G.arc((t.x + HX) * K, (t.z + HZ) * K, 2.6, 0, 7); G.fill(); }
+    G.strokeStyle = '#3a332a40'; G.lineWidth = 1; for (let x = 0; x < w; x += 50) { G.beginPath(); G.moveTo(x * K, 0); G.lineTo(x * K, h * K); G.stroke(); } for (let z = 0; z < h; z += 50) { G.beginPath(); G.moveTo(0, z * K); G.lineTo(w * K, z * K); G.stroke(); } this.drawn.set(M, c); return c;
+  }
+  update(dt) {
+    const G = this.game, show = G.phase === 'play' && G.war && (this.on || this.dead); if (this.shown !== show) { this.shown = show; this.el.hidden = !show; if (show) { this.t = 0; this.note = ''; } } if (!show || (this.t -= dt) > 0) return; this.t = .2;
+    const M = G.map, base = this.sheet(M), { HX, HZ, FLAGS } = M.L, c = this.cv, W = base.width, H = base.height; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'), P = (x, z) => [(x + HX) * 2, (z + HZ) * 2], k = clamp(W / Math.max(260, c.clientWidth || 900) * .93, .8, 3.4), me = G.player, side = me?.team ?? G.humans().find(h => h.n === (G.net?.n ?? 0))?.side ?? G.opt.side, B = G.battle, dead = this.dead; this.el.classList.toggle('pick', dead);
+    g.drawImage(base, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; const L = M.L.camp; for (const t of [0, 1]) { const [x, y] = P((t ? 1 : -1) * L, 0); g.fillStyle = SIDE[t]; g.fillRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k); g.fillStyle = '#fff'; g.font = `700 ${15 * k}px "PT Sans Narrow",sans-serif`; g.fillText('HQ', x, y + k); if (dead && t === side && (this.pick ?? -1) < 0) this.ring(g, x, y, 19 * k, k); }
+    for (const v of M.vehicles || []) if (v.hp > 0) { const [x, y] = P(v.obj.position.x, v.obj.position.z); g.fillStyle = '#3a332ac0'; g.fillRect(x - 5 * k, y - 3 * k, 10 * k, 6 * k); }
+    if (this.now === 'hold' && this.spot && !dead) { const [x, y] = P(...this.spot); g.strokeStyle = INK; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(x - 6 * k, y - 6 * k); g.lineTo(x + 6 * k, y + 6 * k); g.moveTo(x + 6 * k, y - 6 * k); g.lineTo(x - 6 * k, y + 6 * k); g.stroke(); }
+    for (const o of G.chars) { if (o === me || !o.alive) continue; const foe = o.team !== side; if (foe && !G.drones.marks.has(o) && !(G.time - (o.lastShot ?? -99) < 2.5)) continue; const p = o.pos(), [x, y] = P(p.x, p.z); g.fillStyle = foe ? SIDE[1 - side] : SIDE[side]; g.strokeStyle = '#fffbe8'; g.lineWidth = 1.3 * k; g.beginPath(); if (foe) { g.moveTo(x, y - 6 * k); g.lineTo(x + 6 * k, y); g.lineTo(x, y + 6 * k); g.lineTo(x - 6 * k, y); g.closePath(); } else g.arc(x, y, (o.isHuman ? 6 : 4.2) * k, 0, 7); g.fill(); g.stroke(); if (!o.conscious && !foe) { g.strokeStyle = '#a01810'; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(x - 5 * k, y); g.lineTo(x + 5 * k, y); g.moveTo(x, y - 5 * k); g.lineTo(x, y + 5 * k); g.stroke(); } if (o.isHuman && !foe) { g.fillStyle = INK; g.font = `${14 * k}px "PT Sans",sans-serif`; g.fillText(o.name, x, y - 14 * k); } }
+    FLAGS.forEach((f, i) => { const [x, y] = P(f.x, f.z), b = B.flags[i], own = b?.own ?? -1; g.fillStyle = own < 0 ? '#6b665c' : SIDE[own]; g.beginPath(); g.arc(x, y, 14 * k, 0, 7); g.fill(); g.strokeStyle = '#fffbe8'; g.lineWidth = 2.4 * k; g.stroke(); if (b?.near[0] && b.near[1] || b && b.up < .9 && b.up > .05) { g.strokeStyle = '#e8b400'; g.lineWidth = 3 * k; g.beginPath(); g.arc(x, y, 18 * k, 0, 7); g.stroke(); } g.fillStyle = '#fff'; g.font = `700 ${18 * k}px "PT Sans Narrow",sans-serif`; g.fillText(dead ? i + 1 : f.k, x, y + k); g.fillStyle = INK; g.font = `${14 * k}px "PT Sans",sans-serif`; const n = f.name[0].toUpperCase() + f.name.slice(1); g.fillText(n, clamp(x, g.measureText(n).width / 2 + 6, W - g.measureText(n).width / 2 - 6), y + 27 * k); if (dead && this.pick === i) this.ring(g, x, y, 21 * k, k); });
+    if (me?.alive) { const p = me.pos(), [x, y] = P(p.x, p.z); g.save(); g.translate(x, y); g.rotate(-me.yaw); g.fillStyle = '#e8b400'; g.strokeStyle = INK; g.lineWidth = 1.8 * k; g.beginPath(); g.moveTo(0, -12 * k); g.lineTo(8 * k, 9 * k); g.lineTo(0, 5 * k); g.lineTo(-8 * k, 9 * k); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+    const touch = G.touch.on, s = this.note || (dead ? touch ? 'Tap a flag of yours, or HQ, to come back there' : `Press 1 to ${FLAGS.length} to come back at a flag of yours, 0 for HQ` : G.mode === 'front' ? `${ORDERS[this.now || 'free']}. ${touch ? 'Change it with Squad, under More' : 'Z changes it'}` : 'Blue is the army, red the militia'); if ($('sheetnote').textContent !== s) $('sheetnote').textContent = s;
+  }
+  ring(g, x, y, r, k) { g.strokeStyle = '#e8b400'; g.lineWidth = 4 * k; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
+  reset() { this.on = false; this.now = 'free'; this.pick = -1; this.spot = null; }
+}

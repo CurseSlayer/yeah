@@ -1,6 +1,6 @@
 // How bots fight: get behind something, look out in short spells, shoot to keep heads down while others move, throw grenades at
 // whoever will not come out, pull back to patch themselves up, and stop fighting when it is no longer worth dying for.
-import { V, clamp, rand, pick, angDiff, STATIC, PROP, CHARS, charBit } from './physics.js';
+import { V, clamp, rand, pick, angDiff, STATIC } from './physics.js';
 import { Item } from './items.js';
 
 export const Tactics = {
@@ -38,7 +38,7 @@ export const Tactics = {
   // The whole of moving in a fight. Returns true while there is one
   battleMove(dt, t, look) {
     const c = this.c, ctl = c.ctl, G = this.game, from = t ? t.pos() : this.last, gun = c.gun; this.hotT = Math.max(0, (this.hotT || 0) - dt); this.heat = Math.max(0, (this.heat || 0) - dt * .5);
-    if (!from || this.unarmed || !gun || gun.def.melee || !t && this.lost > (this.game.mode === 'battle' ? 9 : 7) && !this.hotT) { if (this.spot_) this.leave(); return false; }
+    if (!from || this.unarmed || !gun || gun.def.melee || !t && this.lost > (this.game.war ? 9 : 7) && !this.hotT) { if (this.spot_) this.leave(); return false; }
     const d = Math.hypot(from.x - c.pos().x, from.z - c.pos().z), hurt = c.bleeding > .25 || c.blood < 74 || c.body.felt > .6, empty = !gun.chambered || c.acts.length > 0; this.rethink = (this.rethink ?? 0) - dt;
     if (d < 5 && t) { this.leave(); ctl.mz = d < 3 ? -.7 : 0; this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = rand(.5, 1.2); this.strafe = pick([-1, 1]); } ctl.mx = this.strafe * .7; return true; } // too close to do anything but shoot
     if (this.rethink <= 0 && !this.spotTo) {
@@ -66,6 +66,17 @@ export const Tactics = {
   },
   // Nobody to be seen, but they were just there: rounds over their heads buy time for everyone else
   keepDown(dt, d) { const c = this.c, g = c.gun; if (!g || this.lost < .5 || this.lost > 7 || d < 8 || !this.mates().length) return; if (this.wantSupp === undefined || this.supprT === undefined || (this.supprT -= dt) <= 0) { this.supprT = 3; this.wantSupp = Math.random() < (g.def.cap > 45 ? .9 : g.def.pump || !g.fireAuto ? .15 : .5) && (c.spare[g.type]?.length || g.mag > g.def.cap * .5); } this.supprOn = this.wantSupp; },
+  // Somebody moved on while we were walking to them
+  heel() { const O = this.squad?.order; if (O?.k !== 'follow' || !this.path || !this.goal) return; const L = this.game.chars.find(o => o.isHuman && o.own === O.n && o.alive); if (L && Math.hypot(L.pos().x - this.goal[0], L.pos().z - this.goal[1]) > 9) { this.path = null; this.idle = 0; } },
+  // A medic goes to whoever needs one: the badly hurt first, and near ones before far ones
+  tend(dt) {
+    const c = this.c, G = this.game, ctl = c.ctl; if ((this.tendT = (this.tendT || 0) - dt) <= 0) {
+      this.tendT = 1.2; const p = c.pos(); let best = null, bs = 1e9; for (const o of G.chars) { if (o === c || o.team !== c.team || !o.alive || o.ride || o.cuffed) continue; const bad = o.remote ? o.bleeding > .08 : o.body.arrest || o.bleeding > .08 || !o.conscious && !!o.body.best(c.med); if (!bad) continue; const d = Math.hypot(o.pos().x - p.x, o.pos().z - p.z); if (d > 48 || G.bots.some(b => b !== this && b.tending === o && b.c.alive && b.c.conscious)) continue; const v = d - (o.isHuman ? 14 : 0) - (o.conscious ? 0 : 6) - (o === this.tending ? 8 : 0); if (v < bs) { bs = v; best = o; } }
+      if (best && best !== this.tending && Math.random() < .5) G.voice(c, 'move'); this.tending = best; }
+    const o = this.tending; if (!o || !o.alive) { this.tending = null; return false; } const q = o.pos(), d = Math.hypot(q.x - c.pos().x, q.z - c.pos().z);
+    if (d > 1.35) { if (!this.path || !this.goal || Math.hypot(this.goal[0] - q.x, this.goal[1] - q.z) > 1.5) this.go(q.x, q.z); if (!this.path && d > 3) { this.tending = null; return false; } ctl.crouch = false; if (this.path) this.follow(dt, null); else this.station(q.x, q.z); ctl.sprint = d > 9; return true; }
+    this.path = null; ctl.crouch = true; c.real(); if (!c.aid) { const k = o.remote ? (c.med.bandage > 0 ? 'bandage' : null) : o.body.arrest ? 'cpr' : o.body.best(c.med); if (!k || !c.startAid(k, o)) { this.tending = null; this.tendT = 3; } } return true;
+  },
   care(dt) { const c = this.c; if (!c.aid && (this.careT = (this.careT || 0) - dt) <= 0) { this.careT = 1; if (c.bleeding > .06 || c.body.best(c.med)) c.autoAid(); } },
 
   // A grenade over the top. The arm is the same one the player throws with
@@ -103,9 +114,11 @@ export const Tactics = {
   },
   // ---- the battlefield ----
   frontGoal() {
-    const c = this.c, G = this.game, F = G.battle.flags, t = c.team; if (!F.length) return null; let f = F[this.flag ?? 0]; const done = x => x.own === t && x.side === t && x.up > .9 && !x.near[1 - t];
-    if (done(f) && Math.random() < (this.role === 'guard' ? .05 : .4)) { const o = F.filter(x => !done(x)); if (o.length) { f = o.sort((a, b) => Math.hypot(a.x - c.pos().x, a.z - c.pos().z) - Math.hypot(b.x - c.pos().x, b.z - c.pos().z))[Math.random() < .7 ? 0 : o.length - 1]; this.flag = F.indexOf(f); } }
-    const foe = V((t ? -1 : 1) * 130, 0, f.z), s = Math.random() < .75 && this.pickFlagSpot(f, foe); return s ? [s.x, s.z] : [f.x + rand(-6, 6), f.z + rand(-6, 6)];
+    const c = this.c, G = this.game, F = G.battle.flags, t = c.team; if (!F.length) return null; const S = this.squad, O = S?.order; if (O) {
+      const L = O.k === 'follow' && G.chars.find(o => o.isHuman && o.own === O.n && o.alive), p = L ? L.pos() : O.k === 'hold' ? O : null; if (p) { const a = (this.slot || 0) * 1.3 + 1, d = Math.hypot(p.x - c.pos().x, p.z - c.pos().z); this.idle = .5; if (L && !L.ride && d < 6) { c.ctl.crouch = L.crouchV > .5; return null; } if (!L && d < 9) return null; if (!L) { const s = this.pickFlagSpot(p, V((t ? -1 : 1) * (G.map.L.camp - 9), 0, p.z)); if (s) return [s.x, s.z]; } return [p.x + Math.cos(a) * 3.4, p.z + Math.sin(a) * 3.4]; }
+    } if (S) { const q = F[S.flag], won = q.own === t && q.side === t && q.up > .9 && !q.near[1 - t]; if (won && G.time - S.at > 25 || G.time - S.at > 150) G.battle.order(S); this.flag = S.flag; } let f = F[this.flag ?? 0]; const done = x => x.own === t && x.side === t && x.up > .9 && !x.near[1 - t];
+    if (!S && done(f) && Math.random() < (this.role === 'guard' ? .05 : .4)) { const o = F.filter(x => !done(x)); if (o.length) { f = o.sort((a, b) => Math.hypot(a.x - c.pos().x, a.z - c.pos().z) - Math.hypot(b.x - c.pos().x, b.z - c.pos().z))[Math.random() < .7 ? 0 : o.length - 1]; this.flag = F.indexOf(f); } }
+    const foe = V((t ? -1 : 1) * (G.map.L.camp - 9), 0, f.z), s = Math.random() < .75 && this.pickFlagSpot(f, foe); return s ? [s.x, s.z] : [f.x + rand(-6, 6), f.z + rand(-6, 6)];
   },
   pickFlagSpot(f, foe) { let best = null, bs = -1e9; for (const s of this.game.map.covers) { const l = Math.hypot(s.x - f.x, s.z - f.z); if (l > 8.5) continue; const dx = foe.x - s.x, dz = foe.z - s.z, v = (dx * s.nx + dz * s.nz) / Math.hypot(dx, dz) * 3 + rand(4) + (s.end ? 1 : 0); if (v > bs && !this.game.bots.some(b => b !== this && b.goal && Math.hypot(b.goal[0] - s.x, b.goal[1] - s.z) < 1.5)) { bs = v; best = s; } } return best; },
 };

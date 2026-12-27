@@ -5,8 +5,10 @@ import * as THREE from 'three';
 export { RAPIER };
 export const DT = 1 / 120;
 export const STATIC = 1, PROP = 2, HULL = 4, SMALL = 8;
-// Sixteen collision bits: four for the world and twelve for people
+// Sixteen collision bits: four for the world and twelve for people. When there are more people than bits, some share one
 export const MAXC = 12, CHARS = 0xfff0, charBit = i => 1 << (i < 8 ? 8 + i : i - 4);
+// The collision bit fewest of the others nearby are using
+export const freeBit = (chars, self) => { let best = 0, n = 1e9; for (let i = 0; i < MAXC; i++) { const b = charBit(i), k = chars.reduce((a, c) => a + (c !== self && c.bit === b ? c.far ? .01 : c.alive ? 1 : .5 : 0), 0); if (k < n - 1e-6) { n = k; best = b; } } return best; };
 export const grp = (member, filter) => ((((member & 0xffff) << 16) | (filter & 0xffff)) >>> 0);
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const Q = () => new THREE.Quaternion();
@@ -26,6 +28,7 @@ export class Phys {
     this.world.numSolverIterations = 6;
     this.meta = new Map();
     this.synced = new Set();
+    this.away = new Set(); // people the engine is not looking after just now: see distant.js
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   }
 
@@ -39,12 +42,22 @@ export class Phys {
   }
 
   // Nearest hit along a ray. Returns {t, collider, meta, nx, ny, nz} or null.
-  cast(o, d, max, filter, exclCollider, exclBody) {
+  // skip: people (and what they hold) the ray goes straight through
+  cast(o, d, max, filter, exclCollider, exclBody, skip) {
     this.ray.origin.x = o.x; this.ray.origin.y = o.y; this.ray.origin.z = o.z;
     this.ray.dir.x = d.x; this.ray.dir.y = d.y; this.ray.dir.z = d.z;
-    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody);
+    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody, skip && (c => { const m = this.meta.get(c.handle); return !m || !(m.char && skip.has(m.char) || m.item?.holder && skip.has(m.item.holder)); }));
+    if (this.away.size && filter & CHARS) { const f = this.castAway(o, d, h ? h.timeOfImpact : max, filter, skip); if (f) return f; }
     if (!h) return null;
     return { t: h.timeOfImpact, collider: h.collider, meta: this.meta.get(h.collider.handle) || {}, n: V(h.normal.x, h.normal.y, h.normal.z) };
+  }
+
+  // The same for people who are off its books, limb by limb
+  castAway(o, d, max, filter, skip) {
+    let best = null; for (const c of this.away) {
+      if (!(filter & c.bit) || skip?.has(c)) continue; const p = c.parts.pelvis.p, x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < -1.3 || t > max + 1.3 || x * x + y * y + z * z - t * t > 1.7) continue;
+      for (const q of c.list) { if (!q.attached) continue; const s = q.solid ||= { shape: q.col.shape, p: V().copy(q.col.translationWrtParent() || { x: 0, y: 0, z: 0 }), q: Q().copy(q.col.rotationWrtParent() || { x: 0, y: 0, z: 0, w: 1 }) }; _p.copy(s.p).applyQuaternion(q.q).add(q.p); const h = s.shape.castRayAndGetNormal(this.ray, _p, _sq.copy(q.q).multiply(s.q), max, true); if (h && h.timeOfImpact < max) { max = h.timeOfImpact; best = { t: max, collider: q.col, meta: this.meta.get(q.col.handle), n: V(h.normal.x, h.normal.y, h.normal.z) }; } }
+    } return best;
   }
 
   overlap(pos, radius, filter, cb) {
@@ -94,7 +107,7 @@ export class Phys {
   }
 }
 
-const _x = V(), _y = V(), _z = V(), _d = V(), _p = V(), _u = V(), _l = V(), _m = new THREE.Matrix4();
+const _sq = Q(), _x = V(), _y = V(), _z = V(), _d = V(), _p = V(), _u = V(), _l = V(), _m = new THREE.Matrix4();
 function basisQ(out, x, minusY) {
   _y.copy(minusY).negate(); _z.crossVectors(x, _y).normalize(); _x.crossVectors(_y, _z).normalize();
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));

@@ -54,6 +54,7 @@ The clips were cut out, filtered, levelled, faded and saved as MP3. Some gunshot
 | `crack-1` to `crack-3` | hit_01.ogg (E), hit_02.ogg (E), wood_hit_02.ogg (F) |
 | `thunk-1` to `thunk-3` | wood_hit_01.ogg (F), wood_hit_04.ogg (F), wood_hit_06.ogg (F) |
 | `glass-1` to `glass-2` | glass_breaking.wav (C), glass_05.ogg (E) |
+| `splash-1` to `splash-4` | splash_04.ogg (H), splash_08.ogg (H), splash_07.ogg (H), splash_10.ogg (H) |
 | `gore-1` to `gore-3` | slime_09.ogg (H), slime_08.ogg (H), slime_16.ogg (H) |
 | `bone-1` to `bone-2` | wood_cracking_04.ogg (F), wood_breaking_01.ogg (F) |
 | `pickup-1` to `pickup-2` | tools_02.ogg (F), tools_04.ogg (F) |

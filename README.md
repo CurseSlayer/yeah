@@ -32,6 +32,7 @@ Each player's computer decides what happens to their own body, so there is no pr
 
 ## Modes
 
+- **Grand battle**: up to 20 against 20 (9 against 9 on a phone, at most 12 against 12 online, and up to 28 if you ask for it under **Options**) for the Marrow Crossing, 640 by 420 metres. Two towns face each other over a river, with a bridge, two fords, a sawmill, an orchard, a fuel depot, an airfield and trenches between them, and seven flags. Everybody belongs to a squad of five with a leader, a medic, a gunner and others. See **The grand battle** below.
 - **Battlefield**: 6 against 6 (4 against 4 when a phone runs the bots) over Hill 60, 320 by 230 metres of trenches, craters, woods, a village and a quarry, with five flags. Stand by one to take it. Each side has 45 lives, or 30 on a phone, and holding fewer flags drains them. Cars wait at both ends, and mortars fire for either side.
 - **Sandbox**: `Q` opens the spawn menu with props, every weapon, attachments, armour, medicine, balls and people of different sizes. `Z` undoes. Alone, you can also turn on invulnerability, endless ammunition, slow motion and low gravity.
 - **Homicide**: eight strangers in the works. One is a murderer with a knife, one has a revolver, and nobody is told who. Shoot an innocent and you drop the gun.
@@ -66,6 +67,7 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | E | Help the person in front of you: bandage, CPR, cut loose, cuff. Or get into a car, and out again |
 | T | Shout for surrender |
 | Wheel | Extend a reaching arm, or move what the tractor beam holds |
+| Q, Z | In a battle: the map, and in a grand battle orders for your squad |
 | Q, Z, K | Sandbox: spawn menu, undo, new body |
 | P or Esc | Pause |
 
@@ -82,12 +84,23 @@ Touch controls appear by themselves, and go away again when you use a mouse. Hol
 | Reload | The whole reload |
 | Switch, Grenade, Crouch, Jump, Kick | As they say |
 | Breath, Zoom | Appear while you aim through a scope |
-| Body, Spawn, Menu | Body screen, spawn menu, pause |
-| More | Going limp, leaning, swapping hands, smoke, torch, goggles, cigarette, shouting, both drones, the mortar and the rest |
+| Body, Spawn, Map, Menu | Body screen, spawn menu in the sandbox, map in a battle, pause |
+| More | Going limp, leaning, swapping hands, smoke, orders for your squad, torch, goggles, cigarette, shouting, both drones, the mortar and the rest |
 
 In a car or a drone the buttons change to match. **Options** has the look speed, the button size, and a switch for the slight slowing of the view over an enemy.
 
 Phones draw with less detail: smaller shadows, thinner grass, simpler surfaces, no contact shadows. **Detail** under **Options** changes that, and also helps slow computers. A battle hosted with light detail is 4 against 4.
+
+## The grand battle
+
+- **Map** (`Q`): your side, the flags, the cars, and any enemy who has just fired or been marked by a drone.
+- **Coming back**: when you die the map opens by itself. Press the number of a flag your side holds, or `0` for HQ; on a phone, tap it. Fresh people arrive in groups. This works on the ordinary battlefield too.
+- **Your squad** (`Z`): press once and they come with you, look somewhere and press again and they go there and hold it, press once more and they do as they like. Online, every player leads a squad.
+- **Medics** go to whoever is bleeding or out cold, you included, and patch them up.
+- **The troop truck** takes eight. Squadmates nearby climb in when you do, and jump down when you stop at a flag or near the enemy.
+- **The river** slows you down, and in the middle you have to swim, which takes both hands. Bullets stop at the surface, and somebody unconscious with their face under will drown. Bots cross at the bridge and the fords.
+
+People more than about 60 metres away are moved in a simpler way to save time, and become full bodies again when you come near or hit them.
 
 ## Drones
 
@@ -120,7 +133,7 @@ A small, fast racer with a warhead tied underneath. It bursts on whatever it hit
 
 ## Cars
 
-There are a saloon, an open field car with a machine gun and an armoured scout car with a small cannon. `E` gets in and out.
+There are a saloon, an open field car with a machine gun, an armoured scout car with a small cannon, and in the grand battle a troop truck. `E` gets in and out.
 
 | Key | What it does |
 | --- | --- |
@@ -162,8 +175,10 @@ The numbers are tuned for a game. This is not medical advice.
 ## Bodies, faces and armour
 
 - **Size**: everybody has their own height and build. Heavy people are harder to knock down and bleed out more slowly, but run and turn slowly. Choose your own under **Body and armour**.
+- **Uniforms**: fourteen, from field green and tiger stripe to winter white, old wool and a hired hand's own clothes. Pick yours on the same page, or wear what your side wears. Each side draws a different one for every battle, and medics, gunners and the rest carry the kit of their trade.
+- **Running** tires you, and faster under heavy armour. Out of breath you run slowly and aim badly until you have rested.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
-- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. Blasts, close shotgun hits, the axe and the heaviest rounds take limbs and heads off. **Options** has a setting for less gore, or none.
+- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. Heads can also be broken right in and stay on, by a close shotgun, a heavy round, a blast, a pipe or a boot, and so can arms, legs, hands and ribs. The same blasts and rounds, and the axe, may take them off instead. **Options** has a setting for less gore, or none.
 - **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
 - **Armour** stops a set number of hits, shown next to your body in the corner. A stopped round still hurts. Pick up a vest or helmet to wear it; the old one drops.
 
@@ -248,7 +263,8 @@ They seldom give up. It takes a gun in the face with nothing left to answer it, 
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.
 - `src/map.js`, `src/bot.js`: the level, its navigation grid, and the bots.
-- `src/field.js`, `src/battle.js`: the battlefield, and its flags, lives and reinforcements.
+- `src/field.js`, `src/front.js`, `src/battle.js`: the two battlefields, and their flags, squads, lives and reinforcements. `src/distant.js`: the simpler way of moving people who are far away. `src/staff.js`: the map and orders.
+- `src/uniforms.js`: camouflage, hats and kit.
 - `src/tactics.js`: how the bots use cover, flank, throw grenades and give up.
 - `src/optics.js`: lenses, reticles and magnification. `src/drone.js`: both drones. `src/vehicles.js`: the cars. `src/gadgets.js`: smoke, mortars, cigarettes and night vision.
 - `src/guns.js`, `src/gunmodels.js`, `src/gunkit.js`: what the weapons do, and their models. `src/props.js`: furniture and junk.
@@ -269,7 +285,7 @@ npm test
 This puts three browsers into one online game and checks that they agree (`LINK=room` tests the artifact room, and `LINK=peer` tests WebRTC after `npm i --no-save peer`):
 
 ```bash
-node test/online.mjs            # PART=1 or PART=2 runs half of it; LINK=relay, room or peer picks the connection
+node test/online.mjs            # PART=1, 2 or 3 runs a third of it; LINK=relay, room or peer picks the connection
 ```
 
 ## Third-party work

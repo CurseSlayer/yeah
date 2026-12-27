@@ -1,6 +1,6 @@
 // Everything a hand can hold: guns, magazines, shells, balls, grenades.
 import * as THREE from 'three';
-import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, charBit, rand, clamp } from './physics.js';
+import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, rand, clamp } from './physics.js';
 import { Kit, loft, dense, METAL, POLY, CLOTH, PLAIN, GLOSS, LEATHER, made } from './mesh.js';
 import { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT } from './guns.js';
 import { propShape, JUNK } from './props.js';
@@ -95,8 +95,8 @@ export class Item {
   get big() { return this.kind === 'ball' || this.kind === 'junk'; }
 
   setGroups() {
-    const held = this.holder, mem = held ? charBit(held.idx) : this.big ? PROP : SMALL;
-    const filter = held ? 0xffff & ~charBit(held.idx) & ~HULL : this.kind === 'junk' ? 0xffff : 0xffff & ~HULL;
+    const held = this.holder, mem = held ? held.bit : this.big ? PROP : SMALL;
+    const filter = held ? 0xffff & ~held.bit & ~HULL : this.kind === 'junk' ? 0xffff : 0xffff & ~HULL;
     for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setCollisionGroups(grp(mem, filter));
   }
 
@@ -119,7 +119,7 @@ export class Item {
   }
   drawLaser() {
     const on = this.lit && !this.stowed && (!!this.holder || !this.body.isSleeping()), G = this.game; if (!this.ray) { if (!on) return; const add = o => new THREE.MeshBasicMaterial({ color: '#ff1c10', transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).rotateX(Math.PI / 2), add(.16)); this.spot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), add(.95)); this.ray.frustumCulled = false; G.scene.add(this.ray, this.spot); }
-    this.ray.visible = this.spot.visible = on; if (!on) return; const from = _bv.copy(this.def.lamp).applyQuaternion(this.group.quaternion).add(this.group.position), dir = _bt.set(0, 0, -1).applyQuaternion(this.group.quaternion), h = G.phys.cast(from, dir, 45, 0xffff & ~HULL & ~(this.holder ? charBit(this.holder.idx) : 0)), len = h ? h.t : 45;
+    this.ray.visible = this.spot.visible = on; if (!on) return; const from = _bv.copy(this.def.lamp).applyQuaternion(this.group.quaternion).add(this.group.position), dir = _bt.set(0, 0, -1).applyQuaternion(this.group.quaternion), h = G.phys.cast(from, dir, 45, 0xffff & ~HULL & ~(this.holder ? this.holder.bit : 0)), len = h ? h.t : 45;
     this.spot.visible = !!h; this.spot.position.copy(from).addScaledVector(dir, len - .004); this.spot.scale.setScalar(.005 + len * .0009); this.ray.position.copy(from).addScaledVector(dir, len / 2); this.ray.quaternion.copy(this.group.quaternion); this.ray.scale.set(.0011, .0011, len);
   }
   drawBeam() { // from the emitter to whatever it holds
@@ -160,7 +160,7 @@ export class Ballistics {
     this.max = 60; const g = new THREE.CapsuleGeometry(1, 1, 3, 7); g.rotateX(Math.PI / 2);
     this.rods = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#fff3bf', toneMapped: false }), this.max); this.rods.frustumCulled = false; this.rods.count = 0; game.scene.add(this.rods);
   }
-  spawn(p, dir, def, owner, ghost = false) { this.list.push({ ghost, pen: def.pen || 1, p: p.clone(), d: dir.clone(), s: def.speed, dmg: def.dmg, base: def.dmg, owner, life: .9, hop: 0, def, mask: ~(charBit(owner.idx)) & ~HULL & 0xffff, born: 0 }); }
+  spawn(p, dir, def, owner, ghost = false) { this.list.push({ ghost, pen: def.pen || 1, p: p.clone(), d: dir.clone(), s: def.speed, dmg: def.dmg, base: def.dmg, owner, life: .9, hop: 0, def, skip: new Set([owner]), mask: ~HULL & 0xffff, born: 0 }); }
 
   step(dt) {
     const { phys, fx } = this.game, down = V();
@@ -170,7 +170,8 @@ export class Ballistics {
       down.copy(b.d).multiplyScalar(b.s); down.y -= 9.8 * dt; b.s = down.length(); b.d.copy(down).divideScalar(b.s);
       let left = b.s * dt, guard = 0, excl = null;
       while (left > 0 && guard++ < 5 && b.life > 0) {
-        const h = phys.cast(b.p, b.d, left, b.mask, excl); this.whizz(b, h ? h.t : left);
+        const M = this.game.map, S = M.surface && b.d.y < 0 ? M.surface(b.p.x, b.p.z) : -99; if (S > -99 && b.p.y > S && b.p.y + b.d.y * left < S) { const t = (S - b.p.y) / b.d.y, q = V().copy(b.p).addScaledVector(b.d, t), hw = phys.cast(b.p, b.d, t, b.mask, excl, undefined, b.skip); if (!hw && M.surface(q.x, q.z) > -99) { fx.splash(q, 2.2); this.game.audio.at('splash', q, 1); b.life = 0; break; } }
+        const h = phys.cast(b.p, b.d, left, b.mask, excl, undefined, b.skip); this.whizz(b, h ? h.t : left);
         if (!h) { b.p.addScaledVector(b.d, left); break; }
         b.p.addScaledVector(b.d, h.t); left -= h.t; excl = h.collider;
         this.impact(b, h, fx);
@@ -192,7 +193,7 @@ export class Ballistics {
     if (b.ghost && (m.kind === 'limb' || m.kind === 'glass')) { if (m.kind === 'limb') b.life = 0; return; } // somebody else's bullet: their game decides what it hit
     if (m.kind === 'limb') {
       const r = m.char.hit(m.part, b.p, b.d, b.dmg, { owner: b.owner, pellet: !!b.def.pellets, gun: b.def, pen: b.pen * Math.sqrt(b.dmg / b.base) }), soft = !['chest', 'pelvis', 'head'].includes(m.part);
-      if (r !== 'stop' && b.dmg > (soft ? 20 : 40)) { b.dmg *= soft ? .6 : .4; b.s *= .7; b.mask &= ~charBit(m.char.idx); } else b.life = 0;
+      if (r !== 'stop' && b.dmg > (soft ? 20 : 40)) { b.dmg *= soft ? .6 : .4; b.s *= .7; b.skip.add(m.char); } else b.life = 0;
       return;
     }
     if (m.kind === 'glass') { m.break(b.p, b.d); b.dmg *= .9; return; }

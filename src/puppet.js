@@ -5,7 +5,7 @@ const _p = V(), _UP = V(0, 1, 0);
 
 export function puppetStep(c, dt) {
   c.t += dt; const T = c.track; if (!T?.length) return;
-  const t = c.game.net.playT(c.own); while (T.length > 1 && T[1].t <= t) T.shift();
+  const t = c.game.net.playT(c.own, clamp((c.beat || 0) * 1.15 - 75, 0, 900)); /* the far ones are heard of less often, so they are shown later */ while (T.length > 1 && T[1].t <= t) T.shift();
   const a = T[0], b = T[1], span = b ? b.t - a.t : 1, k = b ? clamp((t - a.t) / span, 0, 1) : 0, late = b ? 0 : clamp((t - a.t) / 1000, 0, .12);
   if (a !== c.cur) { c.cur = a; flags(c, a); }
   if (c.ride) { c.placed = false; c.yaw += Math.atan2(Math.sin(a.yaw - c.yaw), Math.cos(a.yaw - c.yaw)) * Math.min(1, dt * 20); c.pitch += (a.pitch - c.pitch) * Math.min(1, dt * 20); const r = c.ride; c.game.motor.pose(c); if (r.v.T.seats[r.i].k === 'gun') c.game.motor.aim(c, r.v, dt); if (!c.alive) c.game.motor.leave(c); c.leak(dt, c.bleeding); return; }

@@ -9,8 +9,11 @@ import { ARMOR_KEYS } from './armor.js';
 import { spray } from './character.js';
 import { MED, MED_KEYS } from './health.js';
 import { JUNK_KEYS } from './props.js';
+import { UNIFORMS, JOBS } from './uniforms.js';
 
-const figure = h => ({ seed: h[2] >>> 0, cm: clamp(h[3] | 0, 160, 208), build: clamp(h[4] | 0, 0, 100) });
+const figure = h => ({ seed: h[2] >>> 0, cm: clamp(h[3] | 0, 160, 208), build: clamp(h[4] | 0, 0, 100), uni: uniOf(h[5]) });
+const uniOf = v => clamp(v | 0, 0, UNIFORMS.length - 1);
+const JOB_KEYS = Object.keys(JOBS);
 const NPCS = ['dummy', 'enemy', 'friend', 'civilian', 'corpse', 'heavy', 'big', 'small'];
 const KINDS = ['gun', 'mag', 'shell', 'ball', 'nade', 'prop', 'med', 'junk', 'armor'], BALL_KEYS = Object.keys(BALLS), PROP0 = 0xf000;
 const SOUNDS = ['magin', 'magout', 'boltback', 'boltfwd', 'shellin', 'dry', 'pickup', 'punch', 'doorkick', 'fall', 'bone', 'gore', 'tape', 'voice', 'pin', 'whoosh'];
@@ -44,7 +47,7 @@ export class Net {
   close() { this.game.audio.tap = null; this.link.onLeave = this.link.onFail = this.link.onPacket = () => {}; this.link.close(); }
   char(idx) { return this.game.chars.find(c => c.idx === idx); }
   byN(n) { for (const p of this.players.values()) if (p.n === n) return p; }
-  playT(n) { return this.simT - (this.byN(n)?.off ?? 0) - DELAY; }
+  playT(n, more = 0) { return this.simT - (this.byN(n)?.off ?? 0) - DELAY - more; }
 
   // ---- things ----
   startRound() { // the game has just been cleared
@@ -108,6 +111,7 @@ export class Net {
       case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); if (d.rocket) G.backblast(from, dir, c, true); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
       case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen); return; }
       case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
+      case 'crush': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && num(8) > (p.crush || 0)) c.crushLook(p, P(2).clampLength(0, .4), P(5).normalize(), clamp(num(8), 0, 1)); return; }
       case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
       case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
       case 'drone': G.drones.told(peer.n, a); return;
@@ -116,7 +120,9 @@ export class Net {
       case 'vboom': { const v = this.things.get(a[0]); if (v?.veh && v.own === peer.n) v.blow(); return; }
       case 'dhit': { const d = G.drones.all.get(a[0]); if (a[0] % 100 === this.n && d) d.hurt(clamp(num(1), 0, 90), this.char(a[2])); return; }
       case 'mark': { const c = this.char(a[0]); if (c && G.player && (G.foes(G.player, c) || G.mode === 'yard') && this.byN(peer.n)?.side === this.side) G.drones.mark(c); return; }
-      case 'flag': { const f = G.battle.flags[a[0]]; if (f && G.mode === 'battle') { f.own = num(1) ? 1 : 0; G.battle.said(f, f.own); } return; }
+      case 'want': { if (this.host && G.war) G.battle.want[peer.n] = clamp(a[0] | 0, -1, G.battle.flags.length - 1); return; }
+      case 'order': { if (this.host && G.mode === 'front' && ['follow', 'hold', 'free'].includes(a[0])) G.battle.order4(peer.n, peer.side, a[0], clamp(num(1), -400, 400), clamp(num(2), -400, 400)); return; }
+      case 'flag': { const f = G.battle.flags[a[0]]; if (f && G.war) { f.own = num(1) ? 1 : 0; G.battle.said(f, f.own); } return; }
       case 'boom': G.boomAt(P(0), this.char(a[3]), clamp(num(4) || 1, .5, 1.6)); return;
       case 'smoke': G.gadgets.puffOut(P(0), true); return;
       case 'mortar': G.gadgets.told(num(0) ? 1 : 0, P(1), num(4)); return;
@@ -155,43 +161,51 @@ export class Net {
     for (const [id, n, name, side] of w.p) { const o = this.players.get(id); if (o) { o.n = n; o.name = cleanName(name); o.side = side; } else this.players.set(id, { id, n, name: cleanName(name), side, last: performance.now() }); }
     for (const [id] of this.players) if (!w.p.some(r => r[0] === id)) this.players.delete(id);
     G.score = [w.s[0] | 0, w.s[1] | 0]; G.roundN = w.k | 0; G.netClock = w.c;
-    if (w.r !== this.rid) { this.rid = w.r; G.hourNow = ['day', 'rain', 'night'].includes(w.hr) ? w.hr : 'day'; G.newRound(['raid', 'hostage', 'yard', 'homicide', 'battle'].includes(w.m) ? w.m : 'yard'); }
-    for (const c of [...G.chars]) if (!w.h.some(r => r[0] === c.cid)) G.remove(c);
-    for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: clamp(idx | 0, 0, 11), name: clip(name, 12) || 'Nobody', player: own === this.n, gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
-    if (!w.h.some(r => r[3] === this.n) && G.player) G.player = null;
+    if (w.r !== this.rid) { this.rid = w.r; G.hourNow = ['day', 'rain', 'night'].includes(w.hr) ? w.hr : 'day'; G.newRound(['raid', 'hostage', 'yard', 'homicide', 'battle', 'front'].includes(w.m) ? w.m : 'yard'); }
+    if (w.bz) { G.battle.size = clamp(w.bz[0] | 0, 1, 24); G.battle.uni = [uniOf(w.bz[1]), uniOf(w.bz[2])]; } const here = new Set(w.i); for (const c of [...G.chars]) if (!here.has(c.cid)) G.remove(c);
+    for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build, uni, job] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: clamp(idx | 0, 0, 63), name: clip(name, 12) || 'Nobody', player: own === this.n, uni: uniOf(uni), job: JOB_KEYS[job] || '', gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
+    if (G.player && !here.has(G.player.cid)) G.player = null;
     this.echo = true; for (const i of w.g || []) { const g = G.map.glasses[i]; if (g && !g.broken) g.smash(); } this.echo = false;
-    if (G.mode === 'battle' && Array.isArray(w.b)) G.battle.unpack(w.b);
+    if (G.war && Array.isArray(w.b)) G.battle.unpack(w.b);
     if (w.o && !G.over) G.finishLook(w.o[0], clip(w.o[1], 60)); G.scoreText();
   }
   readState(peer, s, t) {
     const u = new Unpack(s), n = u.u8();
     for (let i = 0; i < n; i++) {
       const idx = u.u8(), tag = u.u8(), f = u.u8(), S = { t, f, blood: u.u8(), bleed: u.u8() / 40, yaw: u.i16() / 5000, pitch: u.i16() / 5000, mask: u.u16(), p: u.pos(), v: u.vel(), q: [], loose: [], curl: null }; for (let k = 0; k < 15; k++) S.q.push(u.quat()); const c8 = u.u8(), gv = u.u8(), gh = u.u8(), e0 = u.u8(), e1 = u.u8(); S.vest = { lv: gv >> 6, hp: (gv & 63) / 8 }; S.helm = { lv: gh >> 6, hp: (gh & 63) / 8 }; S.ex = { pain: (e0 >> 4) / 15, fear: (e0 & 15) / 15, effort: (e1 >> 4) / 15, daze: (e1 & 15) / 15 }; S.curl = [(c8 >> 4) / 15, (c8 & 15) / 15]; for (let k = 0; k < 15; k++) if (!(S.mask >> k & 1)) S.loose[k] = u.pos();
-      const c = this.char(idx); if (!c || c.own !== peer.n || !c.remote || (c.cid & 255) !== tag) continue; const T = c.track ||= []; T.push(S); if (T.length > 10) T.shift();
+      const c = this.char(idx); if (!c || c.own !== peer.n || !c.remote || (c.cid & 255) !== tag) continue; const T = c.track ||= []; const o = T[T.length - 1]; if (o) c.beat = Math.max(t - o.t, (c.beat || 0) * .9); T.push(S); if (T.length > 10) T.shift();
     }
     while (u.o + 24 <= u.n) { const id = u.u16(), claim = u.u8(), kind = KINDS[u.u8()], type = u.u8(), f = u.u8(), holder = u.u8(), mag = u.u8(), att = u.u16(); this.apply(peer, { t, id, claim, kind, type, att, dark: !!(f & 64), held: !!(f & 1), left: !!(f & 2), stowed: !!(f & 4), hasMag: !!(f & 8), chambered: !!(f & 16), open: !!(f & 32), holder, mag, p: u.pos(), q: u.quat(), v: u.vel() }); }
   }
   packChar(k, c) {
     const yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)); let mask = 0; c.list.forEach((p, i) => { if (p.attached) mask |= 1 << i; });
-    k.u8(c.idx); k.u8(c.cid & 255); k.u8((c.alive ? 1 : 0) | (c.state === 'up' ? 2 : 0) | (c.surrender ? 4 : 0) | (c.cuffed ? 8 : 0) | (c.follow ? 16 : 0) | (c.crouchV > .5 ? 32 : 0) | (c.adsV > .5 ? 64 : 0) | (c.conscious ? 128 : 0)); k.u8(c.blood); k.u8((c.bleeding || 0) * 40); k.i16(yaw * 5000); k.i16(c.pitch * 5000); k.u16(mask); k.pos(c.parts.pelvis.body.translation()); k.vel(c.parts.pelvis.body.linvel());
-    for (const p of c.list) k.quat(p.body.rotation()); k.u8(Math.round(clamp(c.hands.R.curl, 0, 1) * 15) << 4 | Math.round(clamp(c.hands.L.curl, 0, 1) * 15)); const E = c.mood01, n4 = v => Math.round(clamp(v, 0, 1) * 15); for (const s of ['vest', 'helm']) k.u8(c[s].lv << 6 | Math.min(63, Math.ceil(c[s].hp * 8))); k.u8(n4(E.pain) << 4 | n4(E.fear)); k.u8(n4(E.effort) << 4 | n4(E.daze)); c.list.forEach(p => { if (!p.attached) k.pos(p.body.translation()); });
+    k.u8(c.idx); k.u8(c.cid & 255); k.u8((c.alive ? 1 : 0) | (c.state === 'up' ? 2 : 0) | (c.surrender ? 4 : 0) | (c.cuffed ? 8 : 0) | (c.follow ? 16 : 0) | (c.crouchV > .5 ? 32 : 0) | (c.adsV > .5 ? 64 : 0) | (c.conscious ? 128 : 0)); k.u8(c.blood); k.u8((c.bleeding || 0) * 40); k.i16(yaw * 5000); k.i16(c.pitch * 5000); k.u16(mask); k.pos(c.far ? c.parts.pelvis.p : c.parts.pelvis.body.translation()); k.vel(c.far ? c.fvel : c.parts.pelvis.body.linvel());
+    for (const p of c.list) k.quat(c.far ? p.q : p.body.rotation()); k.u8(Math.round(clamp(c.hands.R.curl, 0, 1) * 15) << 4 | Math.round(clamp(c.hands.L.curl, 0, 1) * 15)); const E = c.mood01, n4 = v => Math.round(clamp(v, 0, 1) * 15); for (const s of ['vest', 'helm']) k.u8(c[s].lv << 6 | Math.min(63, Math.ceil(c[s].hp * 8))); k.u8(n4(E.pain) << 4 | n4(E.fear)); k.u8(n4(E.effort) << 4 | n4(E.daze)); c.list.forEach(p => { if (!p.attached) k.pos(p.body.translation()); });
   }
   packThing(k, o) {
     const item = o instanceof Item, kind = item ? o.kind : 'prop', type = !item ? 0 : kind === 'nade' ? NADES.indexOf(o.type) : kind === 'ball' ? BALL_KEYS.indexOf(o.type) : kind === 'med' ? MED_KEYS.indexOf(o.type) : kind === 'junk' ? JUNK_KEYS.indexOf(o.type) : kind === 'armor' ? ARMOR_KEYS.indexOf(o.type) : GUN_KEYS.indexOf(o.type), who = o.holder || o.wearer;
     k.u16(o.nid); k.u8(o.claimN); k.u8(KINDS.indexOf(kind)); k.u8(type); k.u8((o.holder ? 1 : 0) | (o.hand === 'L' ? 2 : 0) | (o.stowed ? 4 : 0) | (o.hasMag ? 8 : 0) | (o.chambered ? 16 : 0) | (o.open ? 32 : 0) | (o.lit === false || o.veh && o.lights ? 64 : 0)); k.u8(who?.idx ?? 0); k.u8(o.kind === 'mag' ? o.rounds : o.kind === 'armor' ? o.hp * 10 : o.mag || 0); k.u16(o.att && item ? code(o.att) : 0); k.pos(o.stowed ? who.pos() : o.body.translation()); k.quat(o.body.rotation()); k.vel(o.stowed ? _z : o.body.linvel());
   }
-  snapshotWorld() { const G = this.game; return { r: this.rid, hr: G.hour, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), h: G.chars.map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined, b: G.mode === 'battle' ? G.battle.pack() : undefined }; }
+  snapshotWorld() { const G = this.game; return { r: this.rid, hr: G.hour, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), i: G.chars.map(c => c.cid), bz: G.war ? [G.battle.size, ...G.battle.uni] : undefined, h: this.rows().map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build, c.uni, JOB_KEYS.indexOf(c.job)]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined, b: G.war ? G.battle.pack() : undefined }; }
+
+  // Who everybody is. With a crowd that is too much to repeat every time, so newcomers first and the rest in turn
+  rows() { const C = this.game.chars; if (C.length <= 14) return C; const t = this.game.time, young = C.filter(c => t - c.born < 1.2 || c.isHuman).slice(0, 9), rest = C.filter(c => !young.includes(c)), n = 11 - young.length; this.rowN = ((this.rowN || 0) + n) % rest.length; return [...young, ...Array.from({ length: Math.min(n, rest.length) }, (_, i) => rest[(this.rowN + i) % rest.length])]; }
+  // Whose poses go into this packet: people first, then whoever has waited longest for how close they are to somebody watching
+  whose() {
+    const G = this.game, L = G.chars.filter(c => c.own === this.n); if (L.length <= 11) return L; const E = G.chars.filter(c => c.isHuman && c.own !== this.n).map(c => c.pos()); for (const c of L) { const p = c.pos(), d = E.reduce((m, e) => Math.min(m, Math.hypot(e.x - p.x, e.z - p.z)), 400); c.due = (c.due || 0) + (c.isHuman ? 1e3 : 1 / (1 + d / 22) + (c.alive ? .04 : 0) + (c.t < 1 ? 1 : 0)); }
+    L.sort((a, b) => b.due - a.due); L.length = 11; for (const c of L) c.due = 0; return L;
+  }
 
   update() {
     const now = performance.now(); if (now < this.next) return; this.next = Math.max(now - 20, this.next + this.link.rate);
     for (const p of [...this.players.values()]) if (!p.me && p.id !== this.link.id && this.host && now - p.last > 12000) this.leave(p.id);
     if (!this.host && now - (this.heard || this.born) > (this.heard ? 12000 : 15000)) return this.game.netLost(this.heard ? 'Lost the connection to the host.' : 'No game with that code.');
     for (const [k, o] of this.pulls) this.ev('pull', k >> 4, k & 15, r3(o[0]), r3(o[1]), r3(o[2]), r3(o[3])); this.pulls.clear();
-    const pkt = { t: Math.round(now), r: this.rid, h: this.host ? undefined : [this.name, this.side, this.fig.seed, this.fig.cm, this.fig.build], a: {} }; for (const p of this.players.values()) if (p.ev) pkt.a[p.n] = p.ev;
+    const pkt = { t: Math.round(now), r: this.rid, h: this.host ? undefined : [this.name, this.side, this.fig.seed, this.fig.cm, this.fig.build, this.fig.uni || 0], a: {} }; for (const p of this.players.values()) if (p.ev) pkt.a[p.n] = p.ev;
     if (this.host) pkt.w = this.snapshotWorld();
     if (this.n >= 0) {
       const others = [...this.players.values()].filter(p => p.n !== this.n).map(p => p.n); this.out = this.out.filter(e => now - e.t < 6000 && !others.every(n => e.ok.has(n)));
-      const mine = this.game.chars.filter(c => c.own === this.n), k = new Pack(4000); k.u8(mine.length); for (const c of mine) this.packChar(k, c);
+      const mine = this.whose(), k = new Pack(4000); k.u8(mine.length); for (const c of mine) this.packChar(k, c);
       let left = MAX - JSON.stringify(pkt).length - Math.ceil(k.o * 4 / 3) - 30; const e = [], cap = Math.max(700, left * .6); let used = 0; for (const o of this.out) { if (used + o.s.length + 1 > cap) break; used += o.s.length + 1; e.push(JSON.parse(o.s)); } pkt.e = e; left -= used;
       const own = [...this.things.values()].filter(o => o.own === this.n), hot = [], cold = []; for (const o of own) { const busy = o.holder || o.veh && o.seats[0] || !o.stowed && !o.body.isSleeping(); o.quiet = busy ? 0 : o.quiet + 1; (o.holder ? hot : o.quiet < 6 ? hot : cold).push(o); }
       hot.sort((a, b) => (b.holder ? 1 : 0) - (a.holder ? 1 : 0)); const room = Math.max(4, Math.min(60, Math.floor(left / 32))), held = hot.filter(o => o.holder || o.veh), loose = hot.filter(o => !o.holder && !o.veh), send = held.slice(0, room); this.turn++;

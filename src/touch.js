@@ -19,7 +19,7 @@ const MORE = [
   ['Treat yourself', 'KeyH', foot], ['Go limp', 'KeyG', foot], ['Swap hands', 'KeyX', foot], ['Drop', 'KeyN', foot], ['Smoke', 'Digit5', g => foot(g) && g.gadgets.smokes > 0], ['Shout', 'KeyT', g => g.player?.alive],
   ['Lean left', g => { g.tilt = g.tilt === -1 ? 0 : -1; }, foot, g => g.tilt === -1], ['Lean right', g => { g.tilt = g.tilt === 1 ? 0 : 1; }, foot, g => g.tilt === 1], ['Work the action', 'KeyF', g => foot(g) && g.player.gun?.def.slot < 3], ['One reload step', g => { g.keyDown('KeyR'); g.keyUp('KeyR'); }, g => foot(g) && g.player.gun?.def.slot < 3],
   [g => g.player.gun?.fireAuto ? 'Single shots' : 'Automatic', 'KeyB', g => foot(g) && g.player.gun?.def.auto], ['Laser and torch', 'KeyL', g => foot(g) && (g.player.gun?.def.laser || g.player.gun?.def.torch)], ['Goggles', 'KeyO', g => g.player?.alive, g => g.gadgets.nvOn], ['Cigarette', 'KeyI', foot, g => !!g.player?.cig],
-  ['Drone', 'KeyJ', war], ['FPV drone', 'KeyU', war], ['Mortar', 'KeyM', war], ['Undo last', 'KeyZ', g => g.mode === 'yard'], ['New body', 'KeyK', g => g.mode === 'yard'],
+  [g => 'Squad: ' + ({ follow: 'go there', hold: 'free' }[g.staff.now] || 'follow'), 'KeyZ', g => g.mode === 'front' && foot(g)], ['Drone', 'KeyJ', war], ['FPV drone', 'KeyU', war], ['Mortar', 'KeyM', war], ['Undo last', 'KeyZ', g => g.mode === 'yard'], ['New body', 'KeyK', g => g.mode === 'yard'],
 ];
 const breath = g => g.player.adsV > .5 && !!g.player.gun?.def.lens?.mag && g.player.gun.def.lens.mag > 1.5;
 const zooms = g => foot(g) && (g.player.adsV > .5 && g.player.gun?.def.lens?.zoom || !!g.player.gun?.beam);
@@ -47,7 +47,7 @@ export class Touch {
 
   // ---- fingers ----
   down(e) {
-    const G = this.game, p = G.player; e.preventDefault(); if (G.phase !== 'play' || G.panel) return; const b = e.target.closest('button'), r = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() }; try { this.el.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    const G = this.game, p = G.player; e.preventDefault(); if (G.phase !== 'play' || G.panel) return; if (G.staff.tap(e.clientX, e.clientY)) return; const b = e.target.closest('button'), r = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() }; try { this.el.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     if (!b) { if (!this.tray.hidden && !e.target.closest('#tray')) this.tray.hidden = true; const left = e.clientX < innerWidth * .42 && e.clientY > innerHeight * .24 && ![...this.live.values()].some(o => o.kind === 'stick'); r.kind = left ? 'stick' : 'look'; if (left) this.place(r.x0 = clamp(r.x, R + 14, innerWidth), r.y0 = clamp(r.y, 0, innerHeight - R - 14)); this.live.set(e.pointerId, r); if (left) this.steer(r); return; }
     r.b = b; b.classList.add('in'); const D = b.dataset; navigator.vibrate?.(8);
     if (D.hand) { r.kind = 'hand'; r.s = D.hand; if (!p) return; if (this.aimed[r.s]) { this.free(r.s); r.s = null; } else { p.press(r.s, true); r.ads = p.hands[r.s].ads; } }
@@ -103,7 +103,7 @@ export class Touch {
     for (const s of 'RL') { const b = this.hands[s], t = p?.alive && !G.fpv && (s === 'R' || !p.ride) && (!p.ride || p.ride.v.T.seats[p.ride.i].k === 'gun') ? this.label(s) : ''; b.hidden = !t; if (b.textContent !== t) b.textContent = t; b.classList.toggle('lit', !!this.aimed[s]); }
     for (const k in PADS) { const b = this.pads[k], [, w, , when] = PADS[k], show = !!p && !!when(G); if (b.hidden === show) b.hidden = !show; if (show) { const t = typeof w === 'function' ? w(G) : w; if (b.textContent !== t) b.textContent = t; } }
     if (!this.tray.hidden) MORE.forEach(([w, , when, lit], i) => { const b = this.tray.children[i], show = !!p && !!when(G); b.hidden = !show; if (show) b.textContent = typeof w === 'function' ? w(G) : w; b.classList.toggle('lit', !!lit?.(G)); });
-    this.bar.children[0].hidden = G.mode !== 'yard' || !p; this.bar.children[1].hidden = !p?.alive || !!G.fpv; if (!p || G.fpv) this.prompt('');
+    const q = this.bar.children[0], w = G.war ? 'Map' : 'Spawn'; q.hidden = !G.war && G.mode !== 'yard' || !p; if (q.textContent !== w) q.textContent = w; this.bar.children[1].hidden = !p?.alive || !!G.fpv; if (!p || G.fpv) this.prompt('');
   }
   // Thumbs are clumsier than a mouse: the view turns a little slower while it passes over somebody hostile whom you can see
   near(p) {
