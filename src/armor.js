@@ -1,19 +1,20 @@
-// Vests and helmets. Each has a class (the hardest round it stops) and a number of hits it takes before it is only cloth and dents.
-// A round's bite comes from its gun: about .9 for a pistol, 1.5 for a magnum, 2.4 for a rifle, 3.4 for a hunting rifle, over 4 for the 12.7.
+// Vests and helmets. What each is made of is given in real thickness, and ballistics.js works out whether a round gets through.
+// mm: a plate as strong as so many millimetres of steel. cloth: woven aramid, kilos a square metre. bar: joules it soaks up before one
+// block of it is broken. cls is only for blades and axes, which push instead of punching
 import * as THREE from 'three';
 import { Kit, loft, dense, CLOTH, POLY, METAL, PLAIN, PAINTED, GLOSS } from './mesh.js';
 
 export const VESTS = [
   { name: 'No vest', cls: 0, hits: 0, kg: 0, does: 'Light and quick, with nothing between you and the bullet' },
-  { name: 'Soft vest', cls: 1.55, hits: 5, kg: 2.6, does: 'Stops pistol rounds, buckshot and knives. Rifles go straight through' },
-  { name: 'Plate carrier', cls: 2.95, hits: 4, kg: 7.5, plate: true, does: 'Plates front and back stop rifle rounds. The sides are only soft' },
-  { name: 'Heavy armour', cls: 3.75, hits: 7, kg: 13, plate: true, full: true, does: 'Stops nearly everything, covers sides and groin. You will not run far' },
+  { name: 'Soft vest', cls: 1.55, cloth: 5.6, bar: 700, hits: 5, kg: 2.6, does: 'Stops pistol rounds, buckshot and knives. Rifles go straight through' },
+  { name: 'Plate carrier', cls: 2.95, mm: 10.5, cloth: 5.2, bar: 2300, hits: 4, kg: 7.5, plate: true, does: 'Plates front and back stop most rifle rounds. The sides are only soft' },
+  { name: 'Heavy armour', cls: 3.75, mm: 15, cloth: 6, bar: 2300, hits: 7, kg: 13, plate: true, full: true, does: 'Stops every rifle round but the 12.7, covers sides and groin. You will not run far' },
 ];
 export const HELMS = [
   { name: 'Bare head', cls: 0, hits: 0, kg: 0, does: 'You see and hear best like this' },
-  { name: 'Steel helmet', cls: 1, hits: 2, kg: 1.3, does: 'Old pressed steel. Stops a pistol round or two' },
-  { name: 'Ballistic helmet', cls: 1.7, hits: 3, kg: 1.6, does: 'Stops pistols and magnums. Your face is open' },
-  { name: 'Visor helmet', cls: 2.2, hits: 4, kg: 3.4, face: true, does: 'Like the ballistic one, with thick glass over the face' },
+  { name: 'Steel helmet', cls: 1, mm: 1.25, bar: 420, hits: 2, kg: 1.3, does: 'A millimetre and a quarter of pressed steel. Turns slow pistol rounds and splinters' },
+  { name: 'Ballistic helmet', cls: 1.7, cloth: 8.5, bar: 700, hits: 3, kg: 1.6, does: 'Stops pistols and magnums. Your face is open' },
+  { name: 'Visor helmet', cls: 2.2, mm: 1.2, cloth: 9.5, bar: 800, hits: 4, kg: 3.4, face: true, does: 'Like the ballistic one, with thick glass over the face' },
 ];
 export const ARMOR = { vest1: VESTS[1], vest2: VESTS[2], vest3: VESTS[3], helm1: HELMS[1], helm2: HELMS[2], helm3: HELMS[3] };
 export const ARMOR_KEYS = Object.keys(ARMOR);

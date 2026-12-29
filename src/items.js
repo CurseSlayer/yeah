@@ -10,6 +10,7 @@ import { fit, dress, clean, code, bare } from './attach.js';
 import { ARMOR, vestKit, helmKit } from './armor.js';
 import { glass } from './optics.js';
 import { surfaced } from './surface.js';
+import { ROUNDS, slowing, joules, harm, bore, thru, deep, steel, left } from './ballistics.js';
 export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
 
 const WORN = '#4b4d50', BRASS = '#b58a3c', OLIVE = '#3f4630';
@@ -115,7 +116,7 @@ export class Item {
     this.boltMesh.position.copy(d.bolt); this.boltMesh.position.z += this.boltT * d.boltTravel;
     if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'load') this.boltMesh.visible = this.mag > 0; else if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
     if (this.magMesh) this.magMesh.visible = this.hasMag;
-    this.heat = Math.max(0, this.heat - dt * .3); if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
+    this.heat = Math.max(0, this.heat - dt * .3); if (this.T) this.T *= 1 - dt / 45; if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
   }
   drawLaser() {
     const on = this.lit && !this.stowed && (!!this.holder || !this.body.isSleeping()), G = this.game; if (!this.ray) { if (!on) return; const add = o => new THREE.MeshBasicMaterial({ color: '#ff1c10', transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).rotateX(Math.PI / 2), add(.16)); this.spot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), add(.95)); this.ray.frustumCulled = false; G.scene.add(this.ray, this.spot); }
@@ -153,24 +154,28 @@ export function medLook(g, t) {
 }
 const ballMat = () => itemMat();
 
-// Bullets are simulated points: they take time to arrive, drop, ricochet and punch through thin things.
+const _ray = { origin: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 1 } };
+// Bullets are simulated points: they slow down, drop, drift, skip off hard things and go through whatever they have the joules for.
+const MILD = .5; // sheet steel for cars and barrels is about half as strong as armour
+const STUFFS = { wood: 'Wood', brick: 'Brick', concrete: 'Concrete', dirt: 'Earth', cloth: 'Cloth', foam: 'Foam', rubber: 'Rubber' };
 export class Ballistics {
   constructor(game) {
     this.game = game; this.list = [];
     this.max = 60; const g = new THREE.CapsuleGeometry(1, 1, 3, 7); g.rotateX(Math.PI / 2);
     this.rods = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#fff3bf', toneMapped: false }), this.max); this.rods.frustumCulled = false; this.rods.count = 0; game.scene.add(this.rods);
   }
-  spawn(p, dir, def, owner, ghost = false) { this.list.push({ ghost, pen: def.pen || 1, p: p.clone(), d: dir.clone(), s: def.speed, dmg: def.dmg, base: def.dmg, owner, life: .9, hop: 0, def, skip: new Set([owner]), mask: ~HULL & 0xffff, born: 0 }); }
+  spawn(p, dir, def, owner, ghost = false, tell = null, vary = 1) { const R = ROUNDS[def.load] || ROUNDS.p9; this.list.push({ R, ghost, tell, from: p.clone(), p: p.clone(), d: dir.clone(), s: def.speed * vary, owner, life: 3.2, hop: 0, def, skip: new Set([owner]), mask: ~HULL & 0xffff, born: 0, get dmg() { return harm(joules(this.R, this.s) * .8); } }); }
 
   step(dt) {
-    const { phys, fx } = this.game, down = V();
+    const { phys, fx, air } = this.game, vel = V(), rel = V();
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
-      b.life -= dt; b.born += dt;
-      down.copy(b.d).multiplyScalar(b.s); down.y -= 9.8 * dt; b.s = down.length(); b.d.copy(down).divideScalar(b.s);
+      b.life -= dt; b.born += dt; // the air holds it back, the wind leans on it, the earth pulls, and the spin walks it a little to the right
+      const up = air.share(clamp(1.7 + b.p.y - b.from.y, .4, 60)); vel.copy(b.d).multiplyScalar(b.s); rel.set(vel.x - air.x * up, vel.y, vel.z - air.z * up); const s = rel.length(); vel.addScaledVector(rel, -slowing(b.R, s, air) / s * dt); vel.y -= 9.81 * dt; if (b.R.curve === 'G7') { vel.x -= b.d.z * .14 * dt; vel.z += b.d.x * .14 * dt; }
+      b.s = vel.length(); b.d.copy(vel).divideScalar(b.s); if (b.s < 45) b.life = 0;
       let left = b.s * dt, guard = 0, excl = null;
-      while (left > 0 && guard++ < 5 && b.life > 0) {
-        const M = this.game.map, S = M.surface && b.d.y < 0 ? M.surface(b.p.x, b.p.z) : -99; if (S > -99 && b.p.y > S && b.p.y + b.d.y * left < S) { const t = (S - b.p.y) / b.d.y, q = V().copy(b.p).addScaledVector(b.d, t), hw = phys.cast(b.p, b.d, t, b.mask, excl, undefined, b.skip); if (!hw && M.surface(q.x, q.z) > -99) { fx.splash(q, 2.2); this.game.audio.at('splash', q, 1); b.life = 0; break; } }
+      while (left > 0 && guard++ < 6 && b.life > 0) {
+        const M = this.game.map, S = M.surface && b.d.y < 0 ? M.surface(b.p.x, b.p.z) : -99; if (S > -99 && b.p.y > S && b.p.y + b.d.y * left < S) { const t = (S - b.p.y) / b.d.y, q = V().copy(b.p).addScaledVector(b.d, t), hw = phys.cast(b.p, b.d, t, b.mask, excl, undefined, b.skip); if (!hw && M.surface(q.x, q.z) > -99) { fx.splash(q, 2.2); this.game.audio.at('splash', q, 1); if (-b.d.y > .12 || b.hop > 2) { b.life = 0; break; } b.p.copy(q); b.p.y += .01; b.d.y = -b.d.y * .7; b.d.normalize(); b.s *= .72; b.hop++; this.game.audio.at('zing', q, .4); left -= t; continue; } } // under seven degrees it skips
         const h = phys.cast(b.p, b.d, left, b.mask, excl, undefined, b.skip); this.whizz(b, h ? h.t : left);
         if (!h) { b.p.addScaledVector(b.d, left); break; }
         b.p.addScaledVector(b.d, h.t); left -= h.t; excl = h.collider;
@@ -185,32 +190,37 @@ export class Ballistics {
   whizz(b, len) {
     this.game.drones.shot(b, len); if (b.born < .012 && len < 3) return; for (const c of this.game.chars) {
       if (c === b.owner || !c.alive || (b.near ||= new Set()).has(c)) continue; const e = c.eye, t = clamp((e.x - b.p.x) * b.d.x + (e.y - b.p.y) * b.d.y + (e.z - b.p.z) * b.d.z, 0, len), dx = b.p.x + b.d.x * t - e.x, dy = b.p.y + b.d.y * t - e.y, dz = b.p.z + b.d.z * t - e.z, d = Math.hypot(dx, dy, dz); if (d > 2.6) continue;
-      b.near.add(c); c.pressed(1 - d / 2.6, b, dx, dz); if (c.isPlayer && d < 2.2) this.game.audio.at('snap', { x: e.x + dx, y: e.y + dy, z: e.z + dz }, (b.def.pellets ? .3 : .85) * (b.s > 330 ? 1 : .5));
+      b.near.add(c); c.pressed(1 - d / 2.6, b, dx, dz); if (c.isPlayer && d < 2.2) this.game.audio.at('snap', { x: e.x + dx, y: e.y + dy, z: e.z + dz }, (b.def.pellets ? .3 : .85) * (b.s > this.game.air.c ? 1 : .4));
     }
   }
+  // What your own shot did to a wall, a door or a car, for the figures on the screen
+  told(b, wall, v) { if (b.tell) this.game.readout({ gun: b.def, R: b.R, dist: b.from.distanceTo(b.p), v, wall, shot: b.tell }); }
+  // How much of something is in the way, from where the bullet went in to where it would come out
+  thick(col, p, d, max = 1.1) { _ray.origin.x = p.x + d.x * max; _ray.origin.y = p.y + d.y * max; _ray.origin.z = p.z + d.z * max; _ray.dir.x = -d.x; _ray.dir.y = -d.y; _ray.dir.z = -d.z; const t = col.castRay(_ray, max, true); return t < 0 || t > max ? .02 : max - t; }
   impact(b, h, fx) {
-    const m = h.meta, game = this.game;
+    const m = h.meta, game = this.game, R = b.R, v0 = b.s;
     if (b.ghost && (m.kind === 'limb' || m.kind === 'glass')) { if (m.kind === 'limb') b.life = 0; return; } // somebody else's bullet: their game decides what it hit
     if (m.kind === 'limb') {
-      const r = m.char.hit(m.part, b.p, b.d, b.dmg, { owner: b.owner, pellet: !!b.def.pellets, gun: b.def, pen: b.pen * Math.sqrt(b.dmg / b.base) }), soft = !['chest', 'pelvis', 'head'].includes(m.part);
-      if (r !== 'stop' && b.dmg > (soft ? 20 : 40)) { b.dmg *= soft ? .6 : .4; b.s *= .7; b.skip.add(m.char); } else b.life = 0;
+      const tell = b.tell ? { gun: b.def, R, dist: b.from.distanceTo(b.p), v: b.s, part: m.part, who: m.char, shot: b.tell } : null, r = m.char.hit(m.part, b.p, b.d, b.dmg, { owner: b.owner, pellet: !!b.def.pellets, gun: b.def, round: R.key, v: b.s, tell }); if (tell) game.readout?.(tell);
+      if (r > 60) { b.s = r; b.skip.add(m.char); const w = .05 * (1 - r / v0); b.d.x += rand(-w, w); b.d.y += rand(-w, w); b.d.z += rand(-w, w); b.d.normalize(); } else b.life = 0;
       return;
     }
-    if (m.kind === 'glass') { m.break(b.p, b.d); b.dmg *= .9; return; }
-    if (m.veh && !b.ghost) m.veh.hurt(b.dmg * .55, b.owner, b.pen);
+    const J = joules(R, b.s); if (m.kind === 'glass') { m.break(b.p, b.d); b.s = bore('glass', R, b.s, .006); this.told(b, { what: 'Window glass, 6 mm', need: thru('glass', R, .006), v: b.s }, v0); return; }
     fx.impact(b.p, h.n, m.surf, b.d, m.kind === 'static');
     game.audio.at(m.surf === 'metal' ? 'ping' : m.surf === 'wood' ? 'thunk' : 'crack', b.p, .35);
-    if (!b.ghost && !m.veh) game.net?.claimBody(m.body); if (!b.ghost && !m.veh && m.body && m.body.isDynamic()) m.body.applyImpulseAtPoint({ x: b.d.x * b.dmg * .06, y: b.d.y * b.dmg * .06, z: b.d.z * b.dmg * .06 }, b.p, true);
+    if (!b.ghost && !m.veh) game.net?.claimBody(m.body); if (!b.ghost && !m.veh && m.body && m.body.isDynamic()) { const k = R.m * b.s * 1.1; m.body.applyImpulseAtPoint({ x: b.d.x * k, y: b.d.y * k, z: b.d.z * k }, b.p, true); }
     if (!b.ghost && m.item && m.item.kind === 'nade') { game.explode(m.item); }
-    if (!b.ghost && m.fuel && !m.fuel.boom) { m.fuel.owner = b.owner; m.fuel.shotN = (m.fuel.shotN || 0) + b.dmg; if (m.fuel.shotN > 24) return game.explode(m.fuel); }
-    if (!b.ghost && m.melon && !m.melon.dead) { game.splat(m.melon, b.d); b.dmg *= .9; return; }
-    const face = -b.d.dot(h.n);
-    if (m.surf === 'wood' && b.dmg > 14) { b.dmg *= .6; b.s *= .75; b.p.addScaledVector(b.d, .05); return; }
-    if (face < .32 && b.hop < 2 && Math.random() < .75 && m.surf !== 'wood') {
-      b.d.reflect(h.n); b.d.x += rand(-.05, .05); b.d.y += rand(-.03, .06); b.d.z += rand(-.05, .05); b.d.normalize();
-      b.s *= .55; b.dmg *= .5; b.hop++; game.audio.at('zing', b.p, .4); return;
+    if (!b.ghost && m.fuel && !m.fuel.boom) { m.fuel.owner = b.owner; m.fuel.shotN = (m.fuel.shotN || 0) + J; if (m.fuel.shotN > 330) return game.explode(m.fuel); }
+    if (!b.ghost && m.melon && !m.melon.dead) { game.splat(m.melon, b.d); b.s *= .93; return; }
+    const face = clamp(-b.d.dot(h.n), 0, 1), low = Math.asin(face), crit = { metal: .5, concrete: .33, brick: .3, dirt: .19 }[m.surf] || 0; // glancing blows skip off: the harder the surface, the steeper it may be
+    if (low < crit && b.hop < 2 && Math.random() < 1.25 * (1 - low / crit) + .15) {
+      b.d.reflect(h.n); b.d.addScaledVector(h.n, -.6 * b.d.dot(h.n)); b.d.x += rand(-.05, .05); b.d.y += rand(-.02, .05); b.d.z += rand(-.05, .05); b.d.normalize(); if (m.veh && !b.ghost) m.veh.hurt(harm(J * .1) * .3, b.owner, 0);
+      b.s *= (.92 - .45 * low / crit) / Math.sqrt(R.mush); b.hop++; game.audio.at('zing', b.p, .4); this.told(b, { what: m.veh ? 'Car body' : STUFFS[m.surf] || 'Ground', skip: Math.round(low * 57.3), v: b.s }, v0); return;
     }
-    b.life = 0;
+    let go = 0, on = .02, say = null; if (m.veh) { const A = m.veh.T.armor, mm = A || 1.2, SOFT = A ? 1 : MILD; say = { what: `${m.veh.T.armor ? 'Armoured car' : 'Car'} body, ${mm} mm of steel`, need: joules(R, steel(R, mm * SOFT, face)) }; go = left(b.s, steel(R, mm * SOFT, face)); on = .05; if (!b.ghost) m.veh.hurt(harm(J * (go ? .8 : .15)) * .75, b.owner, go ? 99 : 0); if (go) b.skip.add(m.veh); }
+    else if (m.surf !== 'air' && m.surf !== 'net') { const L = this.thick(h.collider, b.p, b.d); on = L; if (m.surf === 'metal') { const SOFT = MILD, mm = m.mm || (L > .03 ? 1.6 : L * 1000), one = left(b.s, steel(R, mm * SOFT, face)); go = L > .03 ? left(one, steel(R, mm * SOFT, face)) : one; say = { what: `${L > .03 ? 'Two walls' : 'Plate'} of ${+mm.toFixed(1)} mm steel`, need: joules(R, steel(R, mm * SOFT, face)) * (L > .03 ? 2 : 1) }; } else { if (L < 1) go = bore(m.surf, R, b.s, L); say = { what: `${STUFFS[m.surf] || 'Ground'}, ${L < 1 ? L < .1 ? (L * 100).toFixed(1) + ' cm' : Math.round(L * 100) + ' cm' : 'over a metre'}`, need: L < 1 ? thru(m.surf, R, L) : 0, dug: STUFFS[m.surf] && go < 70 ? deep(m.surf, R, b.s) : 0 }; } } // sheet metal is hollow: in through one wall, out through the other
+    if (say) this.told(b, { ...say, v: go < 70 ? 0 : go }, v0); if (go < 70) { b.life = 0; return; }
+    b.p.addScaledVector(b.d, on); const w = .1 * (1 - go / b.s); b.d.x += rand(-w, w); b.d.y += rand(-w, w); b.d.z += rand(-w, w); b.d.normalize(); b.s = go; b.holes = (b.holes || 0) + 1; if (m.kind === 'static' && m.surf !== 'metal') fx.puff(b.p, b.d, 4, { wood: '#8a6a48', brick: '#8d6a58' }[m.surf] || '#a39d92');
   }
 
   draw() {

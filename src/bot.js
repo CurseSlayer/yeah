@@ -1,6 +1,7 @@
 // Bots drive the same physical body the player does: they only set look angles, move keys and mouse buttons.
 import { V, clamp, rand, pick, angDiff, STATIC, PROP, CHARS } from './physics.js';
 import { Tactics } from './tactics.js';
+import { ROUNDS, flight } from './ballistics.js';
 
 export const POINTS = { inside: [[-9, -10], [-5, -14], [0, -8], [-12.5, -7], [6, -11], [12, -9], [-9, -2.8], [2, -2.8], [11, -2.8], [0, 1.5], [-9, 0.6], [9.5, 1.8], [6.4, -6]], yard: [[-6, 7.5], [4, 8], [-12, 17], [0, 14], [11, 12], [8, 20], [-18, 5], [-19, -8]] };
 
@@ -56,7 +57,7 @@ export class Bot {
     if (t) {
       this.seen += dt; this.errT -= dt; const d = c.eye.distanceTo(t.pos());
       if (this.errT <= 0) { this.errT = rand(.3, .65); this.spot = Math.random() < .55 ? null : pick(['pelvis', 'pelvis', 'head']); const k = clamp((.48 - this.seen * .16) / this.skill, .07, .5) * (.35 + d * .055) * (1 + c.stagger * 2 + (t.vel.length() > 3 ? .5 : 0) + c.supp * .8 + c.jolt * 2 + (this.floor ? .6 : 0)) * (gun?.def.lens?.mag ? .75 : 1); this.err.set(rand(-k, k), rand(-k, k) * .8, rand(-k, k)); }
-      look = V().copy(t.parts[t.vest.lv > 1 && t.vest.hp > 0 && this.spot || 'chest'].p).addScaledVector(t.vel, d / 700).add(this.err);
+      look = V().copy(t.parts[t.vest.lv > 1 && t.vest.hp > 0 && this.spot || 'chest'].p).add(this.err); if (gun?.def.load) { const F = flight(ROUNDS[gun.def.load], gun.def.speed, g.air, d), w = F.lag * .75 * Math.min(1, .45 + .35 * this.skill); look.addScaledVector(t.vel, F.t); look.y += F.drop; look.x -= g.air.x * w; look.z -= g.air.z * w; } else look.addScaledVector(t.vel, d / 700); // they allow for drop, and guess at the wind
       if (gun) look.y += .1; // barrel rides below the eye
     } else if (this.last && this.lost < 7) look = V(this.last.x, this.last.y + .3, this.last.z);
     this.aimAt(look, dt, t ? 6.6 : 4);

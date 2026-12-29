@@ -66,7 +66,7 @@ function cannon() { const k = new Kit(); k.of(METAL).cyl(.034, 1.5, '#2a2c2e', 0
 const TYPES = {
   saloon: { name: 'Saloon', hp: 260, mass: 1150, h: [.8, .26, 2.0], y: .62, wheel: [.31, .19, '#8d9094', 0], x: .7, z: [-1.28, 1.3], push: 5200, top: 15, build: saloon, boxes: [[1.66, .5, 4.1, 0, .6, 0], [1.2, .06, 1.4, 0, 1.37, .2]], lights: [.66, .67, -2.15], seats: [{ at: [-.36, .66, .12], k: 'drive', wheel: [-.36, .93, -.34, .19] }, { at: [.36, .66, .12], k: 'sit' }, { at: [-.36, .66, .9], k: 'sit' }, { at: [.36, .66, .9], k: 'sit' }] },
   jeep: { name: 'Field car', hp: 380, mass: 1450, h: [.82, .28, 1.9], y: .82, wheel: [.4, .23, '#4d533b', 1], x: .74, z: [-1.22, 1.2], push: 7600, top: 14, build: jeep, gun: { key: 'belt', at: [0, 1.62, .95], geo: mg, mz: [0, .035, -1.0], rpm: 560 }, boxes: [[1.7, .52, 3.8, 0, .84, 0]], lights: [.5, .87, -2.0], seats: [{ at: [-.4, .92, .0], k: 'drive', wheel: [-.4, 1.17, -.42, .19] }, { at: [0, 1.04, 1.52], k: 'gun' }, { at: [.4, .92, .0], k: 'sit' }] },
-  scout: { name: 'Scout car', hp: 1000, armor: 2.7, mass: 3600, h: [1, .4, 2.6], y: 1.05, wheel: [.53, .32, '#4a5038', 1], x: .88, z: [-1.5, 1.45], push: 17000, top: 11.5, build: scout, closed: true, gun: { key: 'heavyrifle', at: [0, 2.12, .35], geo: cannon, shell: turret, mz: [0, 0, -1.8], rpm: 190, eye: [.22, .26, -.2] }, boxes: [[2.1, .62, 5.3, 0, .95, 0], [1.6, .76, 3.3, 0, 1.6, .4]], lights: [.72, 1.18, -2.55], seats: [{ at: [-.36, 1.05, -.5], k: 'drive', eye: [-.36, 1.98, -1.0], wheel: [-.36, 1.3, -1, .18] }, { at: [0, 1.1, .5], k: 'gun' }, { at: [.36, 1.05, .9], k: 'sit', eye: [.36, 2.35, .9] }] } };
+  scout: { name: 'Scout car', hp: 1000, armor: 10, mass: 3600, h: [1, .4, 2.6], y: 1.05, wheel: [.53, .32, '#4a5038', 1], x: .88, z: [-1.5, 1.45], push: 17000, top: 11.5, build: scout, closed: true, gun: { key: 'heavyrifle', at: [0, 2.12, .35], geo: cannon, shell: turret, mz: [0, 0, -1.8], rpm: 190, eye: [.22, .26, -.2] }, boxes: [[2.1, .62, 5.3, 0, .95, 0], [1.6, .76, 3.3, 0, 1.6, .4]], lights: [.72, 1.18, -2.55], seats: [{ at: [-.36, 1.05, -.5], k: 'drive', eye: [-.36, 1.98, -1.0], wheel: [-.36, 1.3, -1, .18] }, { at: [0, 1.1, .5], k: 'gun' }, { at: [.36, 1.05, .9], k: 'sit', eye: [.36, 2.35, .9] }] } };
 TYPES.carrier = { name: 'Troop truck', hp: 460, mass: 2900, h: [1.1, .4, 2.9], y: 1.15, wheel: [.5, .28, '#4d533b', 1], x: .92, z: [-1.95, 1.75], push: 12500, top: 12.5, build: truck, boxes: [[2.2, .7, 5.7, 0, .95, 0], [2.05, .35, 1.2, 0, 1.45, -.8], [.1, .7, 3, 1.08, 1.5, 1.36], [.1, .7, 3, -1.08, 1.5, 1.36]], lights: [.84, 1.12, -2.78],
   seats: [{ at: [-.5, 1.34, -.7], k: 'drive', wheel: [-.5, 1.6, -1.16, .22] }, { at: [.5, 1.34, -.7], k: 'sit' }, ...[.62, 1.4, 2.18].flatMap(z => [-1, 1].map(s => ({ at: [s * .84, 1.61, z], k: 'sit', yaw: s * Math.PI / 2 })))] };
 export const VEHICLES = Object.keys(TYPES), HULLS = {};
@@ -110,7 +110,7 @@ export class Vehicle {
     }
   }
   // Bullets and blasts. Armour shrugs off what cannot get through it
-  hurt(d, by, pen = 9) {
+  hurt(d, by, pen = 99) {
     if (this.hp <= 0) return; if (this.T.armor && pen < this.T.armor) d *= .04; const N = this.game.net; if (!this.mineToDrive) { this.tally = (this.tally || 0) + d; if (this.tally > 6) { N.ev('vhit', this.nid, Math.round(this.tally), by?.idx ?? -1); this.tally = 0; } return; } this.hp -= d; if (by) this.by = by; if (this.hp <= 0) { N?.ev('vboom', this.nid); this.blow(); }
   }
   blow() {

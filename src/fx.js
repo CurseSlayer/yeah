@@ -136,8 +136,8 @@ export class FX {
       if (h) { c.v.reflect(h.n).multiplyScalar(.38); c.w.multiplyScalar(.5); if (c.bounces++ < 2) this.game.audio.at('case', c.p, .25); if (c.bounces > 4 || c.v.length() < .3) c.rest = true; } else c.p.addScaledVector(c.v, dt);
       const w = c.w.length(); if (w > .1) c.q.premultiply(q1.setFromAxisAngle(v2.copy(c.w).divideScalar(w), w * dt)); this.caseM.setMatrixAt(c.i, m4.compose(c.p, c.q, s1.setScalar(c.s)));
     } this.caseM.instanceMatrix.needsUpdate = true;
-    const P = this.pt; let n = 0;
-    for (let i = P.list.length - 1; i >= 0; i--) { const o = P.list[i]; o.t += dt; if (o.t >= o.life) { P.list.splice(i, 1); continue; } o.v.multiplyScalar(Math.exp(-o.drag * dt)); o.v.y += o.rise * dt; o.p.addScaledVector(o.v, dt); }
+    const P = this.pt; let n = 0; this.windy = this.game.war ? .7 : .35;
+    for (let i = P.list.length - 1; i >= 0; i--) { const o = P.list[i]; o.t += dt; if (o.t >= o.life) { P.list.splice(i, 1); continue; } o.v.multiplyScalar(Math.exp(-o.drag * dt)); o.v.y += o.rise * dt; const w = Math.min(1, o.drag * dt * .5) * this.windy; o.v.x += (this.game.air.x - o.v.x) * w; o.v.z += (this.game.air.z - o.v.z) * w; o.p.addScaledVector(o.v, dt); }
     for (const o of P.list) { const k = o.t / o.life; P.p.set([o.p.x, o.p.y, o.p.z], n * 3); P.c.set([o.c.r, o.c.g, o.c.b, o.a * (1 - k)], n * 4); P.s[n++] = lerp(o.s0, o.s1, Math.sqrt(k)); }
     const g = this.points.geometry; g.setDrawRange(0, n); for (const a of ['position', 'col', 'size']) g.attributes[a].needsUpdate = true;
     this.flashL.intensity *= Math.exp(-dt * 26); if (this.flashL.intensity < .05) this.flashL.intensity = 0;

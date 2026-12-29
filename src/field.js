@@ -278,7 +278,7 @@ export class Field extends GameMap {
   // ---- alive ----
   setFlag(i, own, up) { const f = this.flags[i]; if (f.shown !== own) { f.shown = own; f.m.material.color.set(own === 0 ? '#5f8fbf' : own === 1 ? '#b5483a' : '#d8d4c4'); } f.m.position.y = f.y + 1.6 + 4.8 * clamp(up, 0, 1); }
   frame(dt, t) {
-    wind.value += dt * (this.game.wet ? 1.7 : 1); this.sow(this.game.cam.position);
+    wind.value += dt * (.45 + this.game.air.speed * this.game.air.gust * .16); this.sow(this.game.cam.position);
     for (const f of this.flags) { const p = f.m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = f.base[i * 3]; p.setZ(i, Math.sin(x * 4 - t * 5 + f.x) * .13 * x); p.setY(i, f.base[i * 3 + 1] - x * .12 + Math.sin(x * 3 - t * 4) * .03 * x); } p.needsUpdate = true; }
     const cam = this.game.cam.position; for (const s of this.smokes) { s.t -= dt; if (s.t > 0) continue; s.t = .45; if (cam.distanceTo(s.p) > 5) this.game.fx.particle(s.p, V(rand(.3, .9), rand(1.2, 1.9), rand(-.2, .3)), .7, rand(3.5, 6), rand(5, 8), '#26231f', .38, .12, .08); }
   }

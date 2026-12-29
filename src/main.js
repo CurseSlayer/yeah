@@ -27,6 +27,7 @@ import { Optics } from './optics.js';
 import { Gadgets } from './gadgets.js';
 import { Drones } from './drone.js';
 import { Net, cleanName } from './net.js';
+import { Air, ROUNDS, flight, blast } from './ballistics.js';
 import { connect, newCode, cleanCode, warmUp } from './links.js';
 
 export const TITLE = 'Routine Entry';
@@ -38,7 +39,8 @@ const BASE = [[[-16.2, 17.2], [-18, 16], [-19.5, 23], [-17, 19], [-15.8, 22]], [
 const YARD = [[13.8, 11], [18, 8], [23, 11], [12.6, 22], [21, 24.5], [24.5, 18], [16.5, 25], [25, 23]];
 const LOADOUT = [['rifle', 'burst', 'smg', 'shotgun', 'shorty', 'quiet'], ['brick', 'rifle', 'twins', 'lmg', 'hunter', 'wasp']];
 const RACK = ['battle', 'heavyrifle', 'belt', 'autoshot', 'thumper', 'handcannon', 'axe', 'pipe', 'beam'];
-const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, uni: 0, crowd: 0, vest: 2, helm: 0, att: {}, gore: 2, yield: 1, hour: 'day', sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true, detail: 'auto', assist: true, full: true, pads: 1 };
+const FACE = { head: .035, chest: .11, pelvis: .08, uarm: .022, farm: .017, hand: .008, thigh: .06, shin: .04, foot: .015 }; // how much of each part faces a blast, square metres
+const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, uni: 0, crowd: 0, vest: 2, helm: 0, att: {}, gore: 2, yield: 1, hour: 'day', wind: 'any', calc: 1, sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true, detail: 'auto', assist: true, full: true, pads: 1 };
 
 class Game {
   async init() {
@@ -49,7 +51,7 @@ class Game {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#a8926f', 26, 125); this.cam = new THREE.PerspectiveCamera(this.opt.fov, 1, .025, 260); this.cam.rotation.order = 'YXZ'; this.cam.layers.enable(0);
     this.post = new Post(r); this.phys = new Phys(); this.audio = new Audio(); this.audio.vol = this.opt.vol; this.sky();
-    this.tick = 0; this.crowd = new Crowd(this); this.staff = new Staff(this); this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.shots = new Ballistics(this); this.hud = new HUD(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this); this.motor = new Motor(this); this.gadgets = new Gadgets(this);
+    this.air = new Air(); this.tick = 0; this.crowd = new Crowd(this); this.staff = new Staff(this); this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.shots = new Ballistics(this); this.hud = new HUD(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this); this.motor = new Motor(this); this.gadgets = new Gadgets(this);
     this.touch = new Touch(this); this.input(); this.detail(); this.resize(); addEventListener('resize', () => this.resize());
     this.newRound('backdrop'); for (let i = 0; i < 30; i++) this.step();
     this.lastF = performance.now(); r.setAnimationLoop(t => this.loop(t)); setInterval(() => { if (document.hidden && this.net) this.loop(performance.now()); }, 50); $('load').remove(); this.menu(true);
@@ -99,7 +101,7 @@ class Game {
   keyDown(code) {
     if (this.phase === 'menu') return;
       const k = KEYS[code]; if (k) this.keys[k] = 1;
-      const p = this.player; if (code === 'Escape' && this.panel) return this.closePanels(); if (code === 'Escape' || code === 'KeyP') return this.menu(true); if (code === 'KeyQ') { const on = !this.spawner.on; this.closePanels(); if (this.mode === 'yard') { this.spawner.open(on); this.qT = performance.now(); } else if (this.war) this.staff.open(!this.staff.on); return; } if (this.staff.key(code)) return; if (code === 'KeyZ' && this.mode === 'yard') return this.spawner.undo(); if (code === 'KeyK' && this.mode === 'yard') return this.net && !this.net.host ? this.net.ev('respawn') : this.respawn(); if (!p || !p.alive) return;
+      const p = this.player; if (code === 'Escape' && this.panel) return this.closePanels(); if (code === 'Escape' || code === 'KeyP') return this.menu(true); if (code === 'KeyQ') { const on = !this.spawner.on; this.closePanels(); if (this.mode === 'yard') { this.spawner.open(on); this.qT = performance.now(); } else if (this.war) this.staff.open(!this.staff.on); return; } if (this.staff.key(code)) return; if (code === 'KeyZ' && this.mode === 'yard') return this.spawner.undo(); if (code === 'KeyK' && this.mode === 'yard') return this.net && !this.net.host ? this.net.ev('respawn') : this.respawn(); if (!p || !p.alive) return; if (code === 'KeyK' && p.body.arrest && p.body.outT > 3) { p.body.organs.brain = 0; return p.die(p.body.why || 'heart'); }
       if (p.ride && ['KeyC', 'KeyV', 'KeyX', 'Space', 'KeyF', 'KeyR', 'KeyN', 'KeyG', 'KeyL', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(code)) { if (code === 'KeyL' && p.ride.i === 0) { const v = p.ride.v; v.lights = !v.lights; this.audio.at('dry', p.eye, .5); } if (code === 'KeyV') this.chase = !this.chase; if (code === 'KeyC' || code === 'KeyX') this.motor.swap(p); return; }
       if (code === 'KeyO') return this.gadgets.goggles(); if (code === 'KeyZ' && this.war) return this.staff.order(); if (code === 'KeyM') return this.gadgets.mortar(); if (code === 'KeyU' && !p.ride) return this.drones.race();
       if (code === 'KeyJ') return this.drones.toggle(); if (this.fpv && (this.drones.key(code) || !['KeyT', 'Tab'].includes(code))) return;
@@ -161,7 +163,7 @@ class Game {
   fig() { const { seed, cm, build, uni } = this.opt; return { seed, cm, build, uni }; }
   kitOn() { return this.mode === 'homicide' ? { vest: 0, helm: 0 } : { vest: this.opt.vest, helm: this.opt.helm }; } // nobody dresses for a murder
 
-  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), yield: +f.get('yield'), hour: f.get('hour'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), detail: f.get('detail'), assist: f.has('assist'), full: f.has('full'), pads: +f.get('pads'), crowd: +f.get('crowd'), uni: +f.get('uni') || 0, cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
+  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), yield: +f.get('yield'), hour: f.get('hour'), wind: f.get('wind'), calc: +f.get('calc'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), detail: f.get('detail'), assist: f.has('assist'), full: f.has('full'), pads: +f.get('pads'), crowd: +f.get('crowd'), uni: +f.get('uni') || 0, cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
   fillForm() {
     const f = $('form'); this.bench = new Bench(this); f.addEventListener('input', e => { if (e.target.name === 'vol') this.audio.setVol(+e.target.value); });
     const page = n => { for (const s of document.querySelectorAll('#pages>section')) s.hidden = s.dataset.page !== n; for (const b of document.querySelectorAll('#nav [data-page]')) b.toggleAttribute('aria-current', b.dataset.page === n); this.bench.page(n); };
@@ -192,8 +194,15 @@ class Game {
   }
   setPlayer(c) { this.player = c; c.isPlayer = true; c.hideHead(true); this.view = { roll: 0, p: V().copy(c.eye) }; this.nadesLeft = this.gadgets.smokes = this.mode === 'homicide' ? 0 : 2; this.gadgets.nvOn = false; this.crouch = false; this.look = [0, 0]; this.hud.el.dead.hidden = true; if (this.mode === 'homicide') { this.myPart = c.part; const t = { killer: ['You are the murderer', '3 draws your knife. Get people alone. Leave nobody standing'], gunman: ['You are armed', '2 draws your revolver. Find the murderer, and be sure before you shoot'], '': ['You are a bystander', 'Somebody here is a murderer. Stay together, find something to fight with'] }[c.part]; this.hud.announce(t[0], 4.5); this.set('goal', t[1]); } }
   clear() { if (this.net) this.net.muted = true; this.closePanels(); this.spawner.made.length = 0; this.myPart = null; this.hud.quiet(); this.player = null; for (const c of this.chars) c.dispose(); this.chars.length = 0; this.bots.length = 0; for (const i of [...this.items]) i.dispose(); this.nades.length = 0; this.shots.list.length = 0; this.gadgets.clear(); this.staff.reset(); this.fx.clear(); this.map.reset(); this.setMap(this.mode); if (this.war) this.battle.ready(); this.look = [0, 0]; this.crouch = false; if (this.net) this.net.startRound(); }
+  // Weather for a round: how warm it is, how hard it blows and which way. Whoever hosts decides
+  breeze(w = 'any') { const h = this.hourNow, r = rand, s = w === 'any' ? { day: () => r(1, 6), rain: () => r(4, 11), night: () => r(.4, 4) }[h]() : [.2, r(2, 4), r(6, 9), r(12, 16)][+w] ?? 2; this.airNow = [Math.round({ day: r(14, 25), rain: r(5, 11), night: r(0, 8) }[h]), +s.toFixed(1), +r(0, 6.283).toFixed(2)]; this.air.set(...this.airNow); }
+  // Wind and drag on something thrown, kicked or launched. A: its face in square metres
+  push(b, A, Cd) { const v = b.linvel(), p = b.translation(), s = this.air.share(clamp(p.y - (this.war ? this.map.y(p.x, p.z) : 0), .1, 60)), x = v.x - this.air.x * s, y = v.y, z = v.z - this.air.z * s, k = -.5 * this.air.rho * Math.hypot(x, y, z) * Cd * A * DT; b.applyImpulse({ x: x * k, y: y * k, z: z * k }, true); }
+  // A bang close to the ears leaves them ringing. dB: a metre from the source
+  ears(at, dB) { const p = this.player; if (!p?.alive || this.fpv) return; const L = dB - 20 * Math.log10(Math.max(1, p.eye.distanceTo(at))) - [0, 0, 4, 9][p.helm.lv]; if (L > 141) p.body.deaf = Math.min(1, p.body.deaf + (L - 141) / 20 * .034); }
+  readout(o) { if (this.opt.calc === 2 || this.opt.calc === 1 && this.mode === 'yard') this.hud.readout(o); }
   newRound(mode) {
-    if (mode === 'backdrop') this.hourNow = 'day'; else if (!this.net || this.net.host) this.hourNow = this.opt.hour === 'any' ? pick(['day', 'day', 'rain', 'night']) : this.opt.hour; this.mode = mode; this.drones.clear(); this.clear(); this.modeT = 0; this.over = null; this.deathT = 0; this.hostage = null; this.works.ring.visible = mode === 'hostage'; this.hud.el.dead.hidden = true; this.nadesLeft = 2; const net = this.net, lead = !net || net.host;
+    if (mode === 'backdrop') this.hourNow = 'day'; else if (!this.net || this.net.host) this.hourNow = this.opt.hour === 'any' ? pick(['day', 'day', 'rain', 'night']) : this.opt.hour; if (!this.net || this.net.host) this.breeze(mode === 'backdrop' ? 1 : this.opt.wind); else this.air.set(...this.airNow || [19, 2, 1]); this.mode = mode; this.drones.clear(); this.clear(); this.modeT = 0; this.over = null; this.deathT = 0; this.hostage = null; this.works.ring.visible = mode === 'hostage'; this.hud.el.dead.hidden = true; this.nadesLeft = 2; const net = this.net, lead = !net || net.host;
     if (net?.host) net.rid++;
     const human = (p, team, at, yaw) => this.spawn(team, ...at, yaw, { own: p.n, player: true, name: p.name, gun: (!net || p.n === net.n) && this.opt.gun, side: this.opt.pistol, melee: this.opt.melee });
     if (this.war) return this.battle.start(lead, human);
@@ -248,7 +257,7 @@ class Game {
 
   // ---- events from bodies ----
   noise(c, p, r = 34) { const strangers = this.mode === 'homicide'; for (const b of this.bots) if (b.c !== c && (strangers ? r > 10 && b.c.part !== 'killer' : this.foes(b.c, c) || b.c.mood === 'civilian') && b.c.eye.distanceTo(p) < r) b.hear(p); }
-  voice(c, kind) { if (this.time - (c.lastV || -9) < .5) return; c.lastV = this.time; if (c.face) c.face.talk = 1; this.audio.at('voice', c.eye, .55, { kind, pitch: c.voicePitch || 1 }); }
+  voice(c, kind) { if (this.time - (c.lastV || -9) < .5) return; c.lastV = this.time; if (c.face) c.face.talk = 1; if (!c.body?.cut) this.audio.at('voice', c.eye, .55, { kind, pitch: c.voicePitch || 1 }); }
   stepSound(c, p, spd) { if (this.time < .5) return; const wade = this.map.deep?.(p.x, this.map.y(p.x, p.z), p.z) || 0; if (wade > .08) { c.bloodySoles = 0; this.audio.at('splash', p, clamp(.25 + spd * .16, 0, 1)); this.fx.splash(V(p.x, this.map.surface(p.x, p.z), p.z), .5 + spd * .25); return; } this.audio.at('step', p, clamp(.16 + spd * .1, 0, .75) * (c.crouchV > .5 ? .4 : 1)); if (spd > 4 && Math.random() < .3) this.noise(c, p, 7); if (this.gore && this.fx.isWet(p)) c.bloodySoles = 1; else if (c.bloodySoles > 0) { this.fx.footprint(p, c.bodyYaw, c.bloodySoles); c.bloodySoles -= .13; } }
   onHit(c, by) { if (by === this.player && c !== by) this.report.hits++; if (by && by !== c && (this.mode === 'homicide' || this.mode === 'yard')) for (const b of this.bots) { const w = b.c; if (w.team !== 3 || w === by || !w.conscious || b.suspects.has(c) && Math.random() < .8) continue; if (w === c || w.eye.distanceTo(by.eye) < 13 && b.sees(by)) b.suspect(by); } if (by && c.bot) c.bot.hear(by.eye); if (c.surrender && by) c.punished = by; }
   onDeath(c, by, told) {
@@ -278,12 +287,19 @@ class Game {
   explode(it) {
     if (it.boom) return; this.net?.claim(it); it.boom = true; const at = V().copy(it.body.translation()), owner = it.owner || it.lastHolder; it.dispose(); if (it.type === 'smoke') return this.gadgets.puffOut(at); const big = it.type === 'rocket' ? 1.35 : it.type === 'slug' ? .9 : 1; this.net?.ev('boom', +at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), owner?.idx ?? -1, big); this.boomAt(at, owner, big);
   }
+  // So much TNT and so many splinters. The wave does what its pressure does, and every splinter is a bullet of its own: it slows in the
+  // air, and armour may stop it. How many find somebody is a matter of how big they look from there
   boomAt(at, owner, big = 1) {
+    const kg = .2 * big ** 3, many = 800 * big;
     this.fx.explosion(at, big); this.audio.at(at.distanceTo(this.cam.position) > 60 ? 'far' : 'boom', at, 1.4 * Math.min(1.3, big)); if (owner) this.noise(owner, at, 60); this.shake = Math.max(this.shake || 0, clamp(1.6 - at.distanceTo(this.cam.position) / 12, 0, 1.3));
-    for (const c of this.chars) { const d0 = c.pos().distanceTo(at); if (d0 > 9) continue; const open = this.phys.cast(at, V().subVectors(c.parts.chest.p, at).normalize(), Math.max(.01, c.parts.chest.p.distanceTo(at) - .3), STATIC); const k = open && open.meta.kind !== 'glass' ? .15 : 1;
+    for (const c of this.chars) { const d0 = c.pos().distanceTo(at); if (d0 > 28) continue; const open = this.phys.cast(at, V().subVectors(c.parts.chest.p, at).normalize(), Math.max(.01, c.parts.chest.p.distanceTo(at) - .3), STATIC); const k = open && open.meta.kind !== 'glass' ? .15 : 1;
       if (c.remote) { if (d0 < 5 * k) this.fx.blood(c.parts.chest.p, V().subVectors(c.parts.chest.p, at).normalize(), 12, 3); continue; }
-      for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (Math.random() < f * .85) c.hit(p.name, p.p, dir, 58 * f + rand(12), { owner, quiet: true }); if (d < 1.7 * big && c.parts[p.name].attached && /arm|thigh|shin|hand|foot|head/.test(p.name) && Math.random() < (p.name === 'head' ? .22 : .42) * k) c.sever(p.name, dir, owner); }
-      if (d0 < 5.5 * k) { c.balance = 0; c.fall(rand(1.6, 3)); if (c.alive && !c.immortal) c.body.knock(.7 * (1 - d0 / 6) * k); } }
+      const kPa = blast(kg, d0) * (k < 1 ? .4 : 1), B = c.body; if (c.isPlayer) B.deaf = Math.min(1, B.deaf + clamp(kPa / 75, 0, .9)); if (c.alive && !c.immortal && kPa > 60) { for (const s of ['lungR', 'lungL']) B.organs[s] = Math.max(.1, B.organs[s] - (kPa - 60) / 520 * rand(.5, 1.2)); if (kPa > 160) { B.inner += kPa / 700; B.swell = Math.min(1, B.swell + kPa / 1500); } c.dmgBy = owner || c.dmgBy; }
+      for (const p of c.list) { // splinters
+        if (!p.attached) continue; const dir = V().subVectors(p.p, at), d = Math.max(.35, dir.length()); dir.divideScalar(d); let n = many * FACE[p.name.replace(/[RL]$/, '')] * c.len ** 2 / (12.57 * d * d) * (k < 1 ? .05 : 1), v = 0; for (let i = 0; i < 4 && Math.random() < 1 - Math.exp(-n); i++, n *= .6) { v ||= flight(ROUNDS.frag, 1300, this.air, d).v; const L = c.chord(p, p.p, dir); c.hit(p.name, V().copy(p.p).addScaledVector(dir, -L).add(V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(L * .5)), dir, 0, { owner, quiet: true, round: 'frag', v }); if (!p.attached) break; }
+      }
+      if (d0 < 9) for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (d < 1.7 * big && c.parts[p.name].attached && /arm|thigh|shin|hand|foot|head/.test(p.name) && Math.random() < (p.name === 'head' ? .22 : .42) * k) c.sever(p.name, dir, owner); }
+      if (d0 < 5.5 * k) { c.balance = 0; c.fall(rand(1.6, 3)); if (c.alive && !c.immortal) c.body.knock(Math.min(.75, kPa / 210)); } }
     for (const i of this.items) { const d = V().copy(i.body.translation()).distanceTo(at); if (i.type === 'fuel' && !i.boom && d < 4.5) { i.fuse = Math.min(i.fuse ?? 9, .12 + d * .06); i.owner = owner; } else if (i.type === 'melon' && d < 3.5) this.splat(i, V(0, 1, 0)); }
     for (const v of this.map.vehicles || []) { const d = V().copy(v.body.translation()).distanceTo(at); if (d < 5.5 * big && v.hp > 0 && v.mineToDrive) v.hurt((v.T.armor ? 170 : 300) * big * (1 - d / (5.5 * big)) ** .7, owner); }
     for (const o of [...this.map.props, ...[...this.items].filter(i => !i.stowed)]) { if (this.net && o.own !== this.net.n) continue; const d = V().copy(o.body.translation()).sub(at), l = Math.max(.4, d.length()); if (l < 7) o.body.applyImpulse(d.multiplyScalar(o.body.mass() * 11 * (1 - l / 7) ** 2 / l).add({ x: 0, y: o.body.mass() * 2.5 * (1 - l / 7), z: 0 }), true); }
@@ -295,9 +311,10 @@ class Game {
 
   // ---- simulation ----
   step() {
-    this.time += DT; this.tick++; this.motor.step(DT); for (const c of this.chars) c.step(DT); this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
+    this.time += DT; this.tick++; this.air.tick(DT); this.motor.step(DT); for (const c of this.chars) c.step(DT); this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
     for (const it of [...this.items]) {
       if (this.net && it.own !== this.net.n) continue;
+      if (it.kind === 'nade' && !it.holder && !it.stowed && !it.body.isSleeping()) { const v = it.body.linvel(); if (v.x * v.x + v.y * v.y + v.z * v.z > 4) this.push(it.body, it.type === 'rocket' ? .006 : it.type === 'slug' ? .00126 : .003, it.type === 'rocket' ? .3 : it.type === 'slug' ? .35 : .8); }
       if (it.live != null) { const v = it.body.linvel(), w = it.lv; it.live += DT; if (w && it.live > .05 && Math.hypot(v.x - w.x, v.y - w.y, v.z - w.z) > 4) it.fuse = 0; it.lv = { x: v.x, y: v.y, z: v.z }; } // a launched one goes off where it lands
       if ((it.kind === 'nade' || it.type === 'fuel') && it.fuse != null && !it.boom) { it.fuse -= DT; if (it.fuse <= 0) this.explode(it); continue; }
       if (it.kind === 'ball' && !it.holder && !it.body.isSleeping()) this.ballStep(it); if (!it.stowed && it.body.translation().y < -14) it.dispose();
@@ -306,7 +323,7 @@ class Game {
   ballStep(b) {
     const v = b.body.linvel(), p = b.body.translation(), pv = b.pv || V(), dv = Math.hypot(v.x - pv.x, v.y - pv.y, v.z - pv.z); if (dv > 1.3) this.audio.at(b.type === 'medicine' ? 'thud' : 'ball', p, clamp(dv * .07, .08, .8)); b.pv = V(v.x, v.y, v.z);
     const w = b.body.angvel(), m = b.def.mass, L = 0.00045 / m * 120 * DT; // spin bends the flight
-    if (p.y > .3) b.body.setLinvel({ x: v.x + (w.y * v.z - w.z * v.y) * L, y: v.y + (w.z * v.x - w.x * v.z) * L, z: v.z + (w.x * v.y - w.y * v.x) * L }, true);
+    if (b.type !== 'medicine' || p.y > .4) this.push(b.body, Math.PI * b.def.r ** 2, .25); if (p.y > .3) b.body.setLinvel({ x: v.x + (w.y * v.z - w.z * v.y) * L, y: v.y + (w.z * v.x - w.x * v.z) * L, z: v.z + (w.x * v.y - w.y * v.x) * L }, true);
     const o = b.pp || p, h = this.map.hoop; if (this.mode === 'yard' && this.time - (b.scored || -9) > 1.5) {
       if (o.y > h.y && p.y <= h.y && Math.hypot(p.x - h.x, p.z - h.z) < h.r) { b.scored = this.time; this.point('Basket'); } for (const g of this.map.goals) if (Math.abs(p.x - g.x) < g.w / 2 && p.y < 2 && (p.z - g.z) * g.s > b.def.r && (o.z - g.z) * g.s <= b.def.r) { b.scored = this.time; this.point('Goal'); } } b.pp = { x: p.x, y: p.y, z: p.z };
   }
@@ -349,9 +366,9 @@ class Game {
 
   // What being hurt is like from the inside: a pounding heart, a world gone quiet, a sentence about what is wrong
   feelings(dt) {
-    const p = this.player, B = p.body, out = !p.alive || !p.conscious; this.audio.muffle(!p.alive ? 1 : out ? .12 : 1 - B.conc * .45 - Math.max(0, .6 - B.consc)); if (!p.alive) return this.hud.feel('');
+    const p = this.player, B = p.body, out = !p.alive || !p.conscious; this.audio.muffle(!p.alive ? 1 : out ? .12 : 1 - B.conc * .45 - Math.max(0, .6 - B.consc) - B.deaf * .55); if (p.alive && B.deaf > .22) this.audio.ringing(B.deaf); if (!p.alive) return this.hud.feel('');
     const loud = clamp((B.pulse - 105) / 70, 0, .7) + clamp((62 - B.blood) / 50, 0, .6) + (out ? .3 : 0); if (B.pulse > 5 && loud > .06 && (this.heartT = (this.heartT || 0) - dt) <= 0) { this.heartT = 60 / B.pulse; this.audio.at('heart', this.cam.position, loud); }
-    this.hud.feel(out ? B.arrest ? 'Your heart has stopped' : 'Everything is far away' : B.para > 1 ? 'You cannot move' : Math.max(B.airR, B.airL) > .55 ? 'You cannot get a breath' : B.o2 < 72 ? 'You need air' : B.blood < 52 ? 'You feel cold' : B.felt > .95 ? 'It hurts too much to think' : B.blood < 68 ? 'You feel light-headed' : '');
+    this.hud.feel(out ? B.cut ? '' : B.arrest ? 'Your heart has stopped' : 'Everything is far away' : B.para > 1 ? 'You cannot move' : Math.max(B.airR, B.airL) > .55 ? 'You cannot get a breath' : B.sac > 90 ? 'Something is squeezing your heart' : B.o2 < 72 ? 'You need air' : B.temp < 34.5 ? 'You are freezing' : B.blood < 52 ? 'You feel cold' : B.felt > .95 ? 'It hurts too much to think' : B.blood < 68 ? 'You feel light-headed' : '');
   }
   // A slow computer gets a softer picture rather than a jerky one. It sharpens again when there is room, but waits longer after each try
   pace(ms) {

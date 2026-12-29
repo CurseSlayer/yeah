@@ -87,7 +87,7 @@ export class GameMap {
   // y is the bottom of the box
   box(mat, x, y, z, w, h, d, o = {}) {
     if (mat) { let g = worldBox(x, y, z, w, h, d, this.M[mat].userData.size, o.ry); if (this.M[mat].vertexColors) paint(g, o.color || '#fff'); (this.bins[mat] ||= []).push(g); }
-    if (!o.ghost) { this.phys.staticBox(x, y + h / 2, z, w / 2, h / 2, d / 2, { surf: o.surf || (mat === 'wood' ? 'wood' : mat === 'metal' || mat === 'corr' ? 'metal' : mat === 'dirt' ? 'dirt' : 'concrete') }, o.ry || 0); if (!o.nonav) this.solids.push({ x, z, y0: y, y1: y + h, hx: w / 2, hz: d / 2, ry: o.ry || 0 }); }
+    if (!o.ghost) { this.phys.staticBox(x, y + h / 2, z, w / 2, h / 2, d / 2, { surf: o.surf || (mat === 'wood' || mat === 'boards' ? 'wood' : mat === 'brick' || mat === 'plaster' || mat === 'stucco' ? 'brick' : mat === 'metal' || mat === 'corr' ? 'metal' : mat === 'dirt' ? 'dirt' : 'concrete') }, o.ry || 0); if (!o.nonav) this.solids.push({ x, z, y0: y, y1: y + h, hx: w / 2, hz: d / 2, ry: o.ry || 0 }); }
   }
   flush() {
     for (const k in this.bins) { const m = new THREE.Mesh(merge(this.bins[k]), this.M[k]); m.castShadow = k !== 'dirt' && k !== 'asphalt' && k !== 'clay'; m.receiveShadow = true; this.scene.add(m); }

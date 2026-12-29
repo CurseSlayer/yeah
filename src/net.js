@@ -7,6 +7,7 @@ import { Item, GUNS, GUN_KEYS, BALLS } from './items.js';
 import { code, decode } from './attach.js';
 import { ARMOR_KEYS } from './armor.js';
 import { spray } from './character.js';
+import { ROUND_KEYS } from './ballistics.js';
 import { MED, MED_KEYS } from './health.js';
 import { JUNK_KEYS } from './props.js';
 import { UNIFORMS, JOBS } from './uniforms.js';
@@ -97,10 +98,10 @@ export class Net {
   ev(...a) { if (this.muted || this.n < 0) return; this.out.push({ id: ++this.evN, s: JSON.stringify([this.evN, ...a]), t: performance.now(), ok: new Set() }); if (this.out.length > 400) this.out.splice(0, 100); }
   shot(c, g, p, d, seed) { this.ev('shot', c.idx, GUN_KEYS.indexOf(g.type), r3(p.x), r3(p.y), r3(p.z), r3(d.x), r3(d.y), r3(d.z), seed); }
   local(c, part, at) { const b = c.parts[part].body; return V().copy(at).sub(b.translation()).applyQuaternion(Q().copy(b.rotation()).invert()); }
-  hit(c, part, at, d, dmg, by, kind, pen) { if (this.echo) return; const l = this.local(c, part, at); this.ev('hit', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kind, r3(pen)); }
+  hit(c, part, at, d, dmg, by, kind, pen, round, v) { if (this.echo) return; const l = this.local(c, part, at); this.ev('hit', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kind, r3(pen), ...(round ? [ROUND_KEYS.indexOf(round), Math.round(v)] : [])); }
   blunt(c, part, at, d, dmg, by, kick) { if (this.echo) return; const l = this.local(c, part, at); this.ev('blunt', c.idx, c.list.indexOf(c.parts[part]), r3(l.x), r3(l.y), r3(l.z), r3(d.x), r3(d.y), r3(d.z), Math.round(dmg), by?.idx ?? -1, kick ? 1 : 0); }
   // Tell a helper on another computer how somebody here is doing, and what would help most if they asked
-  vitals(c, by, kit) { this.ev('vit', c.idx, by.idx, c.body.pack(), c.body.report().slice(0, 9), kit ? c.body.best(kit) || '' : 0); }
+  vitals(c, by, kit) { this.ev('vit', c.idx, by.idx, c.body.pack(), c.body.report().slice(0, 9), kit ? c.body.best(kit) || '' : 0, c.body.chart()); }
   pull(c, part, J, dt) { const k = c.idx * 16 + c.list.indexOf(c.parts[part]), o = this.pulls.get(k) || [0, 0, 0, 0]; o[0] += J.x; o[1] += J.y; o[2] += J.z; o[3] += dt; this.pulls.set(k, o); }
   glass(id, p, d) { if (!this.echo && p) this.ev('glass', id, r3(p.x), r3(p.y), r3(p.z), r3(d.x), r3(d.y), r3(d.z)); }
 
@@ -109,7 +110,7 @@ export class Net {
     const struck = () => { const c = this.char(a[0]), p = c?.list[a[1]]; if (!p) return null; return { c, part: p.name, at: P(2).clampLength(0, .5).applyQuaternion(_q.copy(p.body.rotation())).add(p.body.translation()), d: P(5).normalize(), dmg: clamp(num(8), 0, 200), by: this.char(a[9]) }; };
     switch (k) {
       case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); if (d.rocket) G.backblast(from, dir, c, true); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
-      case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen); return; }
+      case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9), round = a.length > 12 ? ROUND_KEYS[a[12]] : undefined, v = clamp(num(13), 0, 1400); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen, round, v }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen, round, v); return; }
       case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
       case 'crush': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && num(8) > (p.crush || 0)) c.crushLook(p, P(2).clampLength(0, .4), P(5).normalize(), clamp(num(8), 0, 1)); return; }
       case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
@@ -136,7 +137,7 @@ export class Net {
       case 'toast': if (mine(this.char(a[0]))) G.hud.toast(String(a[1]).slice(0, 90)); return;
       case 'treat': { const c = this.char(a[0]), by = this.char(a[2]); if (mine(c) && c.alive && MED[a[1]] && by?.own === peer.n) c.treat(a[1], by); return; }
       case 'ask': { const c = this.char(a[0]), by = this.char(a[1]); if (mine(c) && by?.own === peer.n) this.vitals(c, by, a[2] && typeof a[2] === 'object' ? a[2] : null); return; }
-      case 'vit': { const c = this.char(a[0]), p = G.player; if (!c || c.own !== peer.n || this.char(a[1]) !== p || !Array.isArray(a[2]) || !Array.isArray(a[3])) return; c.vit = { pack: a[2].slice(0, 6).map(v => +v || 0), report: a[3].slice(0, 9).map(r => [clip(String(r?.[0]).replace(/,/g, ' '), 44), r?.[1] | 0]) }; if (a[4] !== 0) { if (MED[a[4]]) p.startAid(a[4], c); else p.say(`Nothing you can do for ${c.name}`); } return; }
+      case 'vit': { const c = this.char(a[0]), p = G.player; if (!c || c.own !== peer.n || this.char(a[1]) !== p || !Array.isArray(a[2]) || !Array.isArray(a[3])) return; c.vit = { pack: a[2].slice(0, 13).map(v => +v || 0), chart: /^\d{16}$/.test(a[5]) ? a[5] : '', report: a[3].slice(0, 9).map(r => [clip(String(r?.[0]).replace(/,/g, ' '), 44), r?.[1] | 0]) }; if (a[4] !== 0) { if (MED[a[4]]) p.startAid(a[4], c); else p.say(`Nothing you can do for ${c.name}`); } return; }
       case 'npc': if (this.host && G.mode === 'yard' && NPCS.includes(a[0])) G.npc(a[0], clamp(num(1), -40, 40), clamp(num(2), -40, 40)); return;
       case 'shout': if (this.host) { const c = this.char(a[0]); if (c?.own === peer.n && c.alive) G.shoutBy(c); } return;
       case 'respawn': if (this.host && G.mode === 'yard') G.placeHuman(peer); return;
@@ -161,7 +162,7 @@ export class Net {
     for (const [id, n, name, side] of w.p) { const o = this.players.get(id); if (o) { o.n = n; o.name = cleanName(name); o.side = side; } else this.players.set(id, { id, n, name: cleanName(name), side, last: performance.now() }); }
     for (const [id] of this.players) if (!w.p.some(r => r[0] === id)) this.players.delete(id);
     G.score = [w.s[0] | 0, w.s[1] | 0]; G.roundN = w.k | 0; G.netClock = w.c;
-    if (w.r !== this.rid) { this.rid = w.r; G.hourNow = ['day', 'rain', 'night'].includes(w.hr) ? w.hr : 'day'; G.newRound(['raid', 'hostage', 'yard', 'homicide', 'battle', 'front'].includes(w.m) ? w.m : 'yard'); }
+    if (w.r !== this.rid) { this.rid = w.r; G.hourNow = ['day', 'rain', 'night'].includes(w.hr) ? w.hr : 'day'; if (Array.isArray(w.wd)) G.airNow = [clamp(+w.wd[0] || 0, -20, 45), clamp(+w.wd[1] || 0, 0, 25), +w.wd[2] || 0]; G.newRound(['raid', 'hostage', 'yard', 'homicide', 'battle', 'front'].includes(w.m) ? w.m : 'yard'); }
     if (w.bz) { G.battle.size = clamp(w.bz[0] | 0, 1, 24); G.battle.uni = [uniOf(w.bz[1]), uniOf(w.bz[2])]; } const here = new Set(w.i); for (const c of [...G.chars]) if (!here.has(c.cid)) G.remove(c);
     for (const [cid, idx, team, own, name, x, z, yaw, part, seed, cm, build, uni, job] of w.h) if (!G.chars.some(c => c.cid === cid)) { const p = this.byN(own); if (!p && own !== 0) continue; G.spawn([0, 1, 2, 3, 4].includes(team) ? team : 0, +x, +z, +yaw, { own, cid, idx: clamp(idx | 0, 0, 63), name: clip(name, 12) || 'Nobody', player: own === this.n, uni: uniOf(uni), job: JOB_KEYS[job] || '', gun: own === this.n && G.opt.gun, side: G.opt.pistol, melee: G.opt.melee, fig: { seed: seed >>> 0, cm: clamp(cm | 0, 150, 215), build: clamp(build | 0, 0, 100), ...(own === this.n ? G.kitOn() : {}) }, part: ['', 'killer', 'gunman'][part] ?? '' }); }
     if (G.player && !here.has(G.player.cid)) G.player = null;
@@ -186,7 +187,7 @@ export class Net {
     const item = o instanceof Item, kind = item ? o.kind : 'prop', type = !item ? 0 : kind === 'nade' ? NADES.indexOf(o.type) : kind === 'ball' ? BALL_KEYS.indexOf(o.type) : kind === 'med' ? MED_KEYS.indexOf(o.type) : kind === 'junk' ? JUNK_KEYS.indexOf(o.type) : kind === 'armor' ? ARMOR_KEYS.indexOf(o.type) : GUN_KEYS.indexOf(o.type), who = o.holder || o.wearer;
     k.u16(o.nid); k.u8(o.claimN); k.u8(KINDS.indexOf(kind)); k.u8(type); k.u8((o.holder ? 1 : 0) | (o.hand === 'L' ? 2 : 0) | (o.stowed ? 4 : 0) | (o.hasMag ? 8 : 0) | (o.chambered ? 16 : 0) | (o.open ? 32 : 0) | (o.lit === false || o.veh && o.lights ? 64 : 0)); k.u8(who?.idx ?? 0); k.u8(o.kind === 'mag' ? o.rounds : o.kind === 'armor' ? o.hp * 10 : o.mag || 0); k.u16(o.att && item ? code(o.att) : 0); k.pos(o.stowed ? who.pos() : o.body.translation()); k.quat(o.body.rotation()); k.vel(o.stowed ? _z : o.body.linvel());
   }
-  snapshotWorld() { const G = this.game; return { r: this.rid, hr: G.hour, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), i: G.chars.map(c => c.cid), bz: G.war ? [G.battle.size, ...G.battle.uni] : undefined, h: this.rows().map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build, c.uni, JOB_KEYS.indexOf(c.job)]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined, b: G.war ? G.battle.pack() : undefined }; }
+  snapshotWorld() { const G = this.game; return { r: this.rid, hr: G.hour, wd: G.airNow, m: G.mode, s: G.score, k: G.roundN, c: G.timed ? Math.max(0, Math.round(G.limit - G.modeT)) : 0, o: G.over ? [G.over.team, G.over.why] : 0, p: [...this.players.values()].map(p => [p.id, p.n, p.name, p.side]), i: G.chars.map(c => c.cid), bz: G.war ? [G.battle.size, ...G.battle.uni] : undefined, h: this.rows().map(c => [c.cid, c.idx, c.team, c.own, c.name, c.sp[0], c.sp[1], c.sp[2], ['', 'killer', 'gunman'].indexOf(c.part || ''), c.look.seed, c.look.cm, c.look.build, c.uni, JOB_KEYS.indexOf(c.job)]), g: G.map.glasses.filter(g => g.broken).map(g => g.id).slice(0, 40), no: this.full.length ? this.full : undefined, b: G.war ? G.battle.pack() : undefined }; }
 
   // Who everybody is. With a crowd that is too much to repeat every time, so newcomers first and the rest in turn
   rows() { const C = this.game.chars; if (C.length <= 14) return C; const t = this.game.time, young = C.filter(c => t - c.born < 1.2 || c.isHuman).slice(0, 9), rest = C.filter(c => !young.includes(c)), n = 11 - young.length; this.rowN = ((this.rowN || 0) + n) % rest.length; return [...young, ...Array.from({ length: Math.min(n, rest.length) }, (_, i) => rest[(this.rowN + i) % rest.length])]; }

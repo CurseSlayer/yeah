@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { V } from './physics.js';
 import { MODELS } from './gunmodels.js';
 import { peep, trigger, grip } from './gunkit.js';
+import { ROUNDS, LOADS, joules, bites, flesh, harm } from './ballistics.js';
 
 const STEEL = '#26282b', DARK = '#17181a', WORN = '#4b4d50', WOOD = '#64452a', BRASS = '#b58a3c', POLY = '#1f2223', TAN = '#7d6a4a', RED = '#ff2a18';
 export const tube = (k, r, len, c, x, y, z) => k.add(new THREE.CylinderGeometry(r, r, len, 16, 1, true).rotateX(Math.PI / 2), c, x, y, z);
@@ -238,7 +239,11 @@ export const GUNS = {
     } },
 };
 for (const k in MODELS) if (GUNS[k]) Object.assign(GUNS[k], MODELS[k]);
-// How hard a round is to stop, compared with a plain pistol bullet: mostly speed, a little weight. See armor.js
-for (const d of Object.values(GUNS)) if (d.speed) d.pen = d.speed / 330 * (d.dmg / 46) ** .35 * (d.pellets ? .95 : 1);
+// What each gun fires, and what follows from that: joules at the muzzle, millimetres of steel it goes through, how hard it kicks. See ballistics.js
+export function reckon(d) {
+  const r = ROUNDS[d.load]; if (!r || d.launch) return d; const n = d.pellets || 1, shot = r.g * n / 1000; d.J = joules(r, d.speed) * n; d.pen = bites(r, d.speed); d.dmg = harm(flesh(r, d.speed, .22).J) * (d.pellets ? .8 : 1);
+  const p = shot * d.speed + shot * r.up * Math.max(1200, d.speed * 1.5); d.kick = p * p / 2 / d.weight; return d; // free recoil: the gun goes back with as much push as the bullet and its gas go forward
+}
+for (const k in LOADS) { GUNS[k].load = LOADS[k]; reckon(GUNS[k]); }
 export const GUN_KEYS = Object.keys(GUNS);
 export const LONG = GUN_KEYS.filter(k => GUNS[k].slot === 1), HAND = GUN_KEYS.filter(k => GUNS[k].melee), SHOOT = GUN_KEYS.filter(k => GUNS[k].slot < 3), SIDE = GUN_KEYS.filter(k => GUNS[k].slot === 2);

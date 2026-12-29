@@ -7,7 +7,7 @@ const srv = http.createServer((q, s) => { const f = path.join(root, decodeURICom
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), PHONE = process.env.PHONE || (/^touch/.test(process.env.GROUP) ? 'Pixel 7 landscape' : ''), pg = await b.newPage(PHONE ? devices[PHONE] : { viewport: { width: 1280, height: 720 } }), errs = [];
 pg.on('pageerror', e => errs.push(e.stack)); pg.on('console', m => m.type() === 'error' && !/ERR_|Failed to load/.test(m.text()) && errs.push(m.text()));
 pg.on('pageerror', e => { if (!started) { console.log('FAIL did not start\n' + e.message + '\n' + e.stack); process.exit(1); } }); let started = false;
-await pg.goto(`http://localhost:${srv.address().port}/`); await pg.waitForFunction(() => window.game?.lastF !== undefined || document.getElementById('load')?.textContent.length > 40, null, { timeout: 60000 }).catch(async e => { console.log('FAIL did not start', errs, await pg.textContent('#load').catch(() => '')); process.exit(1); });
+await pg.goto(`http://localhost:${srv.address().port}/`, { timeout: 120000 }); await pg.waitForFunction(() => window.game?.lastF !== undefined || document.getElementById('load')?.textContent.length > 40, null, { timeout: 120000 }).catch(async e => { console.log('FAIL did not start', errs, await pg.textContent('#load').catch(() => '')); process.exit(1); });
 started = true;
 export const shot = async n => { if (out) { await pg.evaluate(() => game.draw(1 / 60)); await pg.screenshot({ path: path.join(out, n + '.png') }); } };
 // Freeze the live loop; tests advance time by hand

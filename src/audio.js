@@ -51,6 +51,7 @@ export class Audio {
   listen(p, r) { this.pos = p; this.right = r; }
   noise(out, t, dur, freq, q, gain, type = 'bandpass', end) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseB; f.type = type; f.frequency.setValueAtTime(freq, t); if (end) f.frequency.exponentialRampToValueAtTime(end, t + dur); f.Q.value = q; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 1.5, dur + .02); }
   tone(out, t, dur, f0, f1, gain, type = 'sine') { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + .02); }
+  ringing(k) { if (!this.on || this.ctx.state !== 'running') return; const t = this.ctx.currentTime; if (t < (this.ringT || 0)) return; this.ringT = t + 1.1; this.tone(this.master, t, 1.7, 4180, 4160, .011 * k); }
   at(name, p, gain = 1, opt = 0) {
     this.tap?.(name, p, gain, opt);
     if (!this.on || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime;
@@ -58,7 +59,7 @@ export class Audio {
     if (!loud && t - (this.last[name] || 0) < .025) return; this.last[name] = t;
     const dx = p.x - this.pos.x, dy = p.y - this.pos.y, dz = p.z - this.pos.z, d = Math.hypot(dx, dy, dz); const att = 1 / (1 + d * (loud ? .09 : .4)); if (att * gain < .015) return;
     const g = c.createGain(), pan = c.createStereoPanner(), lp = c.createBiquadFilter(); g.gain.value = gain * att; lp.type = 'lowpass'; lp.frequency.value = clamp(19000 / (1 + d * .09), 700, 19000); pan.pan.value = clamp((dx * this.right.x + dz * this.right.z) / (d + 1) * .85, -1, 1); g.connect(lp).connect(pan); pan.connect(this.master); if (loud || gain > .45) pan.connect(this.rev);
-    this.play(name, g, t, opt); setTimeout(() => pan.disconnect(), 3000);
+    const late = d > 9 ? Math.min(2.4, d / (this.c || 343)) : 0; this.play(name, g, t + late, opt); setTimeout(() => pan.disconnect(), 3000 + late * 1000); // sound takes its time
   }
   play(n, o, t, opt) {
     if (n === 'voice' ? this.sample(opt.kind, o, t, .75 + (opt.pitch || 1) * .25) : this.sample(n, o, t, (n === 'lmg' ? .93 : 1) * (opt?.rate || 1))) return;

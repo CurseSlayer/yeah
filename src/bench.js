@@ -3,11 +3,13 @@ import { GUNS, LONG, SIDE, HAND } from './items.js';
 import { ATT, SLOTS, SLOT_NAME, options, clean, fit, bare } from './attach.js';
 import { VESTS, HELMS } from './armor.js';
 import { shape } from './character.js';
+import { Air, ROUNDS, joules, flight, layers, deep } from './ballistics.js';
 import { UNIFORMS } from './uniforms.js';
 import { icon, shoot } from './icons.js';
 
 const $ = id => document.getElementById(id), el = (t, o = {}, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
-const STATS = [['Damage', d => d.dmg * (d.pellets || 1) / 200, d => (d.launch ? 'blast' : Math.round(d.dmg) + (d.pellets ? ` × ${d.pellets}` : ''))], ['Goes through', d => d.pen / 4.2, d => (d.launch || d.pen > 3.75 ? 'heavy plates' : d.pen > 2.95 ? 'plates' : d.pen > 1.55 ? 'soft vests' : d.pen > 1 ? 'steel helmets' : 'no armour')], ['Rate of fire', d => d.rpm / 1100, d => d.rpm + ' a minute'], ['Kick', d => (d.recoil * 5 + d.climb) / 32, d => { const k = d.recoil * 5 + d.climb; return k < 6 ? 'soft' : k < 11 ? 'fair' : k < 18 ? 'hard' : 'brutal'; }], ['Noise', d => Math.min(1, (d.loud || 1) / 1.25), d => { const l = d.loud || 1; return l < .5 ? 'quiet' : l > 1.1 ? 'deafening' : 'loud'; }], ['Weight', d => d.weight / 11, d => d.weight.toFixed(1) + ' kg']];
+const calm = new Air(), R = d => ROUNDS[d.load], fly = d => flight(R(d), d.speed, calm, 100), beats = d => [1, 2, 3].filter(i => { const v = VESTS[i]; return !layers(R(d), d.speed, [...(v.mm ? [{ mm: v.mm }] : []), { cloth: v.cloth }], 1).stop; }).length;
+const STATS = [['Leaves at', d => d.speed / 950, d => Math.round(d.speed) + ' m/s'], ['Energy', d => (d.launch ? 1 : (d.J / 16000) ** .6), d => (d.launch ? 'blast' : Math.round(d.J).toLocaleString('en') + ' J')], ['At 100 m', d => (d.launch ? 0 : (joules(R(d), fly(d).v) * (d.pellets || 1) / 16000) ** .6), d => (d.launch ? 'as thrown' : `${Math.round(joules(R(d), fly(d).v) * (d.pellets || 1)).toLocaleString('en')} J, ${Math.round(fly(d).drop * 100)} cm low`)], ['Side wind', d => (d.launch ? 0 : fly(d).lag * 5 / .4), d => (d.launch ? 'drifts' : `${Math.round(fly(d).lag * 500)} cm in 5 m/s`)], ['Hard steel', d => (d.launch ? 1 : d.pen / 19), d => (d.launch ? 'cars' : d.pen.toFixed(1) + ' mm')], ['Brick', d => (d.launch ? 1 : deep('brick', R(d), d.speed) / .4), d => (d.launch ? 'blast' : Math.round(deep('brick', R(d), d.speed) * 100) + ' cm')], ['Wood', d => (d.launch ? 1 : deep('wood', R(d), d.speed) / 1), d => (d.launch ? 'blast' : Math.round(deep('wood', R(d), d.speed) * 100) + ' cm')], ['Armour', d => (d.launch ? 1 : [.05, .3, .6, 1][beats(d)]), d => (d.launch ? 'heavy plates' : ['no vest', 'soft vests', 'plates', 'heavy plates'][beats(d)])], ['Rate of fire', d => d.rpm / 1100, d => d.rpm + ' a minute'], ['Kick', d => (d.kick ? (d.kick / 60) ** .7 : (d.recoil * 5 + d.climb) / 32), d => (d.kick ? d.kick.toFixed(d.kick < 10 ? 1 : 0) + ' J' : 'hard')], ['Noise', d => Math.min(1, (d.loud || 1) / 1.25), d => { const l = d.loud || 1; return l < .5 ? 'quiet' : l > 1.1 ? 'deafening' : 'loud'; }], ['Weight', d => d.weight / 11, d => d.weight.toFixed(1) + ' kg']];
 
 export class Bench {
   constructor(game) {
@@ -30,7 +32,7 @@ export class Bench {
   body(what) {
     const e = this.f.elements, n = k => +e[k].value, cm = n('cm'), build = n('build'), v = VESTS[n('vest')], h = HELMS[n('helm')], s = shape(cm, build), kg = v.kg + h.kg;
     $('bodyline').textContent = `${cm} cm, ${s.kg} kg. ${s.kg > 96 ? 'Hard to knock down and slow to bleed out, but slow on your feet' : s.kg < 72 ? 'Quick, hard to hit, and easily thrown about' : 'Nothing special either way'}`;
-    if (what === 'vest' || what === 'helm') { const a = what === 'vest' ? v : h; $('armorline').textContent = `${a.does}.${a.hits ? ` Takes ${a.hits} hits.` : ''}${kg ? ` You carry ${kg.toFixed(1)} kg of armour, ${Math.round(kg * 1.1)}% slower.` : ''}`; }
+    if (what === 'vest' || what === 'helm') { const a = what === 'vest' ? v : h; $('armorline').textContent = `${a.does}.${a.hits ? ` ${a.mm ? `As strong as ${a.mm} mm of steel${a.cloth ? ', over woven aramid' : ''}` : `${a.cloth} kg of woven aramid to the square metre`}, and every hit wears it down.` : ''}${kg ? ` You carry ${kg.toFixed(1)} kg of armour, about ${Math.round(kg / s.kg * 52)}% slower.` : ''}`; }
     if (this.at !== 'bodypage' || this.busy) return; this.busy = true; requestAnimationFrame(() => { this.busy = false; $('portrait').src = shoot(this.game, 'body', 0, { fig: { seed: this.game.opt.seed, team: this.game.opt.side, cm: n('cm'), build: n('build'), vest: n('vest'), helm: n('helm'), uni: n('uni'), war: true }, w: 300, h: 460 }); });
   }
 }

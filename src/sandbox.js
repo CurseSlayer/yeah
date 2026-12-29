@@ -25,7 +25,7 @@ export class SpawnMenu {
     this.game = game; this.made = []; this.el = $('spawn'); this.shelf = 'Props';
     $('shelves').replaceChildren(...Object.keys(SHELVES).map(n => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.dataset.shelf = n; b.addEventListener('click', () => this.show(n)); return b; }));
     $('undo').addEventListener('click', () => this.undo()); $('clean').addEventListener('click', () => this.clean());
-    for (const k of ['god', 'ammo', 'slow', 'lowg']) $(k).addEventListener('change', () => this.rules());
+    for (const k of ['god', 'ammo', 'slow', 'lowg']) $(k).addEventListener('change', () => this.rules()); $('wind').addEventListener('input', () => this.rules(true));
   }
   open(on) {
     const g = this.game; if (!!this.on === on || on && (g.mode !== 'yard' || !g.player)) return; this.on = on; this.el.hidden = !on; if (on) { const p = g.player, h = g.phys.cast(p.eye, p.fwd, 9, STATIC | PROP); this.spot = V().copy(p.eye).addScaledVector(p.fwd, h ? h.t : 5); this.n = h?.n || V(0, 1, 0); this.show(this.shelf); for (const e of document.querySelectorAll('#rules label')) e.hidden = !!g.net; }
@@ -49,5 +49,5 @@ export class SpawnMenu {
   }
   undo() { const g = this.game; let o; while ((o = this.made.pop())) { if (o instanceof Item ? !o.dead : g.chars.includes(o)) break; } if (!o) return g.hud.toast('Nothing to take back'); if (o instanceof Item) { if (g.net && !g.net.claim(o)) return; o.dispose(); } else g.remove(o); g.audio.at('ui', g.player?.eye || g.cam.position, .7); g.hud.toast('Taken back'); }
   clean() { const g = this.game; for (const o of this.made) if (o instanceof Item) { if (!o.dead && (!g.net || g.net.claim(o))) o.dispose(); } else if (g.chars.includes(o)) g.remove(o); this.made.length = 0; for (const i of [...g.items]) if ((i.kind === 'mag' || i.kind === 'shell') && !i.holder && (!g.net || i.own === g.net.n)) i.dispose(); g.fx.clear(); $('tip').textContent = 'All cleaned up'; }
-  rules() { const g = this.game, solo = !g.net && g.mode === 'yard', on = k => solo && $(k).checked; if (g.player) g.player.immortal = on('god'); g.endless = on('ammo'); g.rate = on('slow') ? .3 : 1; g.setGravity(on('lowg') ? 1.9 : 9.81); }
+  rules(blow) { const g = this.game, w = $('wind'); if (!blow) w.value = Math.round(g.air.speed); else if (!g.net && g.mode === 'yard') g.air.set(g.air.T, +w.value, g.air.dir); w.disabled = !!g.net; const solo = !g.net && g.mode === 'yard', on = k => solo && $(k).checked; if (g.player) g.player.immortal = on('god'); g.endless = on('ammo'); g.rate = on('slow') ? .3 : 1; g.setGravity(on('lowg') ? 1.9 : 9.81); }
 }

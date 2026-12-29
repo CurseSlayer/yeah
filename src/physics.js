@@ -46,7 +46,7 @@ export class Phys {
   cast(o, d, max, filter, exclCollider, exclBody, skip) {
     this.ray.origin.x = o.x; this.ray.origin.y = o.y; this.ray.origin.z = o.z;
     this.ray.dir.x = d.x; this.ray.dir.y = d.y; this.ray.dir.z = d.z;
-    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody, skip && (c => { const m = this.meta.get(c.handle); return !m || !(m.char && skip.has(m.char) || m.item?.holder && skip.has(m.item.holder)); }));
+    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody, skip && (c => { const m = this.meta.get(c.handle); return !m || !(m.char && skip.has(m.char) || m.veh && skip.has(m.veh) || m.item?.holder && skip.has(m.item.holder)); }));
     if (this.away.size && filter & CHARS) { const f = this.castAway(o, d, h ? h.timeOfImpact : max, filter, skip); if (f) return f; }
     if (!h) return null;
     return { t: h.timeOfImpact, collider: h.collider, meta: this.meta.get(h.collider.handle) || {}, n: V(h.normal.x, h.normal.y, h.normal.z) };

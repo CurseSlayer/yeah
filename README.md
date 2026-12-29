@@ -66,6 +66,7 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | Tab | Body screen: vital signs, injuries, and everything in your medical pouch. Also works on the person in front of you |
 | E | Help the person in front of you: bandage, CPR, cut loose, cuff. Or get into a car, and out again |
 | T | Shout for surrender |
+| K | Let go, once your heart has stopped and you do not want to wait for help |
 | Wheel | Extend a reaching arm, or move what the tractor beam holds |
 | Q, Z | In a battle: the map, and in a grand battle orders for your squad |
 | Q, Z, K | Sandbox: spawn menu, undo, new body |
@@ -153,7 +154,11 @@ A friend nearby takes the gun while you drive. Rifles do little to the scout car
 
 ## Health
 
-There is no health bar. A bullet or blade follows a line through the body, and whatever it passes through is hurt: brain, heart, lungs, liver, stomach, intestines, windpipe, spine, arteries and bones. From then on it is a matter of rates.
+There is no health bar, and **people die only when their brain does**. A bullet or blade follows a line through the body, and whatever it passes through is hurt: brain and brain stem, eyes, windpipe, heart, lungs, diaphragm, liver, stomach, spleen, kidneys, intestines, bladder, spine, big veins, arteries and ribs. From then on it is a matter of rates.
+
+- **The brain** lives on blood flow and oxygen. When the heart stops, people faint within seconds and the brain starts to go some seconds later; bring the heart back in time and they live, less whatever died. A bullet can destroy it at once. Even a head that has come off has some seconds left. The body's clock runs about six times faster than a real one.
+- **The heart** pumps litres a minute against the resistance of the vessels, which gives the pressure on the body screen. It can flutter, stop, or be squeezed by blood collecting round it.
+- **Warmth** falls with blood loss, cold weather and the river. Cold blood clots badly.
 
 - **Blood** leaves through open wounds, faster from an artery, and unseen from organs. Low blood means low pressure, a racing pulse, fainting, and in the end a stopped heart.
 - **Oxygen** falls when a lung is punctured and slowly collapses, when the windpipe is hit, or with too much morphine.
@@ -180,7 +185,7 @@ The numbers are tuned for a game. This is not medical advice.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
 - **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. Heads can also be broken right in and stay on, by a close shotgun, a heavy round, a blast, a pipe or a boot, and so can arms, legs, hands and ribs. The same blasts and rounds, and the axe, may take them off instead. **Options** has a setting for less gore, or none.
 - **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
-- **Armour** stops a set number of hits, shown next to your body in the corner. A stopped round still hurts. Pick up a vest or helmet to wear it; the old one drops.
+- **Armour** has a strength in joules, see below, and every hit takes some of it away. The blocks next to your body show roughly how many are left. A stopped round still hurts, and two in the same spot get through sooner. Pick up a vest or helmet to wear it; the old one drops.
 
 | Armour | Stops | Hits | Weight |
 | --- | --- | --- | --- |
@@ -191,7 +196,22 @@ The numbers are tuned for a game. This is not medical advice.
 | Ballistic helmet | Pistols and magnums | 3 | 1.6 kg |
 | Visor helmet | The same and a little more, face too | 4 | 3.4 kg |
 
-Glancing or weak hits use up less than a whole one, and hard ones more.
+Glancing or weak hits use up less than a whole one, and hard ones more. The hits are for the kind of round the piece was made for.
+
+## The arithmetic of a shot
+
+The sums are in [`src/ballistics.js`](src/ballistics.js). The formulas are the usual published ones; the strengths of some materials are fitted so that well-known results come out right.
+
+- **Energy** is half the mass times the speed squared. The rifle's 4 g at 780 m/s is about 1,200 J, the pistol's 8 g at 330 m/s about 440 J, the 12.7 about 15,500 J.
+- **In the air** a round loses speed by the standard G1 and G7 drag curves, for the temperature of the day, and drops as it goes. Sound arrives at the speed of sound, so far shots are seen before they are heard.
+- **Wind** pushes a round by how much longer it takes than it would without air. It is weaker near the ground, comes in gusts, and also moves grenades, rockets, balls, smoke, rain and drones. The arrow at the top left shows where it blows. Bots allow for it, not perfectly. **Wind** in the menu sets it, and in the sandbox there is a slider.
+- **Armour**: hard plates by thickness, calibre, weight and angle (de Marre), woven aramid by energy per area (Cunniff). The round either has more joules than that or it is stopped, and if it gets through it goes on with what is left.
+- **Walls, doors, cars and everything else** slow a round by their density and strength along the thickness it really has to cross. It stops inside, comes out slower, or skips off if it strikes flat enough. The rifle goes through a thin brick wall but not a thick one; the pistol goes through a door but not through any brick.
+- **In the body** a round turns over, flattens or breaks up, and the joules it leaves behind make the wound.
+- **Explosions** have a pressure wave (it hurts ears, then lungs, then everything) and hundreds of splinters, each with its own speed and its own chance to be stopped by a vest.
+- **You**: the kick of a gun comes from its bullet, powder and weight. The kilos you carry slow you down and tire you. Falls count by their energy. Barrels heat up and scatter. Loud shots leave your ears ringing, less so under a good helmet.
+
+**Shot figures** show all this for your last round. They are on in the sandbox, and **Options** can turn them on everywhere or off.
 
 ## Guns
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Routine Entry</title>
-<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser, on a computer or a phone. Fight up to 20 against 20 for a river crossing with squads, medics, trucks, cars, mortars, smoke and drones you fly yourself, by day, in rain or at night. Or play a smaller battle, raid, hostage, homicide and sandbox, against bots or online with friends. 41 invented guns with attachments and working scopes, armour that wears out, wounds treated organ by organ, faces that show pain, and enemies who take cover and flank.">
+<meta name="claude:search" content="A first-person physics shooter and sandbox that runs in the browser, on a computer or a phone. Fight up to 20 against 20 for a river crossing with squads, medics, trucks, cars, mortars, smoke and drones you fly yourself, by day, in rain or at night. Or play a smaller battle, raid, hostage, homicide and sandbox, against bots or online with friends. 41 invented guns with attachments and working scopes, rounds, armour and walls worked out in joules, wind, 16 organs, faces that show pain, and enemies who take cover and flank.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=PT+Sans+Narrow:wght@400;700&family=PT+Sans:wght@400;700&display=swap'; document.head.append(l); } // added this way, a slow font does not hold up the game</script>
 <link rel="stylesheet" href="style.css">
@@ -14,10 +14,10 @@
 <p id="load">Loading the works</p>
 
 <div id="hud" hidden>
-  <div id="hurt"></div><div id="eyelid"></div><i id="mark"></i>
-  <div id="top"><b id="score"></b><span id="flags" hidden><i>A</i><i>B</i><i>C</i></span><span id="netline"></span><span id="clock"></span><span id="goal"></span></div>
+  <div id="hurt"></div><div id="halfblind"></div><div id="eyelid"></div><i id="mark"></i>
+  <div id="top"><b id="score"></b><span id="flags" hidden><i>A</i><i>B</i><i>C</i></span><span id="netline"></span><span id="clock"></span><span id="air" role="img"><i></i><em></em></span><span id="goal"></span></div>
   <div id="feed" aria-live="polite"></div>
-  <div id="fpv" hidden><b></b><i></i><span>LMB drop a grenade, RMB mark people, wheel zoom, E call it back, J your own eyes</span></div><p id="big"></p><p id="feel"></p><p id="ails"></p><p id="toast"></p><p id="prompt"></p>
+  <div id="fpv" hidden><b></b><i></i><span>LMB drop a grenade, RMB mark people, wheel zoom, E call it back, J your own eyes</span></div><p id="big"></p><p id="feel"></p><p id="ails"></p><div id="shotnote" hidden></div><p id="toast"></p><p id="prompt"></p>
   <div id="sheet" hidden><canvas id="chartmap" width="1280" height="840" aria-label="Map of the battlefield"></canvas><p id="sheetnote"></p></div>
   <div id="dead" hidden><b id="deadwhy"></b><span id="deadkey"></span></div>
   <div id="hands"><div id="handL" class="hand"><b></b><span></span></div>
@@ -34,13 +34,17 @@
   <nav id="shelves"></nav><button type="button" class="shut">Close</button>
   <div id="stock"><div id="goods"></div><p id="tip">Pick something to put it where you were looking</p></div>
   <div id="rules"><button type="button" id="undo">Undo last</button><button type="button" id="clean">Clean up</button>
-    <label><input type="checkbox" id="god">Nothing hurts me</label><label><input type="checkbox" id="ammo">Endless ammunition</label><label><input type="checkbox" id="slow">Slow motion</label><label><input type="checkbox" id="lowg">Low gravity</label></div>
+    <label><input type="checkbox" id="god">Nothing hurts me</label><label><input type="checkbox" id="ammo">Endless ammunition</label><label><input type="checkbox" id="slow">Slow motion</label><label><input type="checkbox" id="lowg">Low gravity</label><label id="blow">Wind<input type="range" id="wind" min="0" max="16" step="1" aria-label="Wind, metres a second"></label></div>
 </section>
 
 <section id="medic" hidden aria-label="Body and medical">
   <div id="chart"><h2 id="mname"></h2><canvas id="ecg" width="520" height="110"></canvas>
-    <dl id="vit"><div><dt>Pulse</dt><dd id="v-pulse"></dd></div><div><dt>Blood</dt><dd id="v-blood"></dd></div><div><dt>Oxygen</dt><dd id="v-o2"></dd></div><div><dt>Pain</dt><dd id="v-pain"></dd></div><div><dt>Awake</dt><dd id="v-consc"></dd></div></dl>
-    <ul id="wrong"></ul></div>
+    <dl id="vit"><div><dt>Pulse</dt><dd id="v-pulse"></dd></div><div><dt>Pressure</dt><dd id="v-bp"></dd></div><div><dt>Oxygen</dt><dd id="v-o2"></dd></div><div><dt>Breaths</dt><dd id="v-rr"></dd></div><div><dt>Blood</dt><dd id="v-litres"></dd></div><div><dt>Warmth</dt><dd id="v-temp"></dd></div><div><dt>Brain</dt><dd id="v-brain"></dd></div><div><dt>Awake</dt><dd id="v-consc"></dd></div><div><dt>Pain</dt><dd id="v-pain"></dd></div></dl>
+    <div id="inside"><svg id="organs" viewBox="0 0 120 176" role="img"><path class="skin" d="M60 3c10 0 16 8 15 19 0 7-4 12-6 15v7c10 3 26 5 31 14 5 12 5 32 6 52H93l-3-32-4 34c1 14 5 24 5 42H29c0-18 4-28 5-42l-4-34-3 32H14c1-20 1-40 6-52 5-9 21-11 31-14v-7c-2-3-6-8-6-15C44 11 50 3 60 3z"/>
+      <path id="g-brain" d="M60 6c8 0 12 5 12 11s-4 8-12 8-12-2-12-8 4-11 12-11z"/><path id="g-stem" d="M58 25h4v11h-4z"/><circle id="g-eyeL" cx="55" cy="22" r="2"/><circle id="g-eyeR" cx="65" cy="22" r="2"/><path id="g-trachea" d="M58.5 37h3v20h-3z"/>
+      <path id="g-lungL" d="M55 56c-9-3-18 4-19 16l-1 24c7 0 14-2 19-6z"/><path id="g-lungR" d="M65 56c9-3 18 4 19 16l1 24c-7 0-14-2-19-6z"/><path id="g-heart" d="M53 71c5-5 12-2 13 4 0 7-6 12-11 15-6-4-9-13-2-19z"/>
+      <path id="g-diaph" d="M34 99c8-6 44-6 52 0l-1 3c-9-5-41-5-50 0z"/><path id="g-liver" d="M58 104c10-3 21-3 26 0 1 8-6 14-14 14-7 0-11-5-12-14z"/><path id="g-stomach" d="M44 104c6-2 12 0 12 6 0 7-6 11-12 10-5-1-5-13 0-16z"/><path id="g-spleen" d="M36 104c4-1 6 3 5 8-1 4-5 4-6 0-1-3-1-7 1-8z"/>
+      <path id="g-kidneyL" d="M42 122c5-1 7 3 6 8s-6 6-8 2-2-9 2-10z"/><path id="g-kidneyR" d="M78 122c-5-1-7 3-6 8s6 6 8 2 2-9-2-10z"/><path id="g-guts" d="M50 124c6-3 14-3 20 0 6 6 8 20 4 27-8 4-20 4-28 0-4-7-2-21 4-27z"/><path id="g-bladder" d="M60 154c6 0 8 4 7 8-2 5-12 5-14 0-1-4 1-8 7-8z"/></svg><ul id="wrong"></ul></div></div>
   <div id="kit"></div><button type="button" class="shut">Close</button>
 </section>
 
@@ -71,7 +75,7 @@
           <label><input type="radio" name="mode" value="raid"><b>Raid</b><span>Four against four, first to three rounds</span></label>
           <label><input type="radio" name="mode" value="hostage"><b>Hostage</b><span>Three of you, four of them, one captive</span></label>
         </fieldset>
-        <div class="grid"><label>Your side<select name="side"><option value="0">Response group, or the army</option><option value="1">Crew, or the militia</option></select></label><label>Time and weather<select name="hour"><option value="day">Afternoon</option><option value="rain">Rain</option><option value="night">Night</option><option value="any">Whatever comes</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
+        <div class="grid"><label>Your side<select name="side"><option value="0">Response group, or the army</option><option value="1">Crew, or the militia</option></select></label><label>Time and weather<select name="hour"><option value="day">Afternoon</option><option value="rain">Rain</option><option value="night">Night</option><option value="any">Whatever comes</option></select></label><label>Wind<select name="wind"><option value="any">Whatever comes</option><option value="0">Still air</option><option value="1">Breeze</option><option value="2">Strong wind</option><option value="3">Gale</option></select></label><label class="tick"><input type="checkbox" name="bots" checked>Fill empty places with bots</label></div>
         <p id="turn" class="thumbed">Turn the phone on its side for a wider view</p>
         <div class="go"><button id="start">Start</button><button type="button" id="host">Host for friends</button></div>
       </section>
@@ -89,6 +93,7 @@
         <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
         <label>Giving up<select name="yield"><option value="0">Nobody ever does</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
         <label>Grand battle size<select name="crowd"><option value="0">To suit this device</option><option value="8">8 a side</option><option value="12">12 a side</option><option value="20">20 a side</option><option value="28">28 a side</option></select></label>
+        <label>Shot figures<select name="calc"><option value="0">Never show them</option><option value="1">Only in the sandbox</option><option value="2">Always</option></select></label>
         <label>Picture<select name="lines"><option value="400">Chunky, fastest</option><option value="720">Standard</option><option value="1440">Sharp</option></select></label>
         <label>Detail<select name="detail"><option value="auto">Light on phones, full on computers</option><option value="light">Light</option><option value="full">Full</option></select></label>
         <label>Field of view<input type="range" name="fov" min="60" max="100" step="1" value="78"></label>
@@ -111,6 +116,7 @@
       <dt>More</dt><dd>Go limp, lean, swap hands, drop, smoke, torch, goggles, cigarette, shout, both drones and the mortar</dd>
       <dt>Spawn</dt><dd>In the sandbox: make anything</dd>
       <dt>Menu</dt><dd>Pause, change the options, or leave an online game</dd>
+      <dt>Arrow</dt><dd>Where the wind blows. It pushes bullets, grenades, smoke and drones</dd>
       </dl><h2>Cars and drones</h2><dl>
       <dt>Car</dt><dd>Stick to drive, drag to look, and the buttons change to brake, seat, view and lights</dd>
       <dt>Scout</dt><dd>Stick to fly, Up and Down beside it, Drop and Mark under your thumb</dd>
@@ -154,9 +160,13 @@
       <dt><kbd>C</kbd><kbd>Space</kbd></dt><dd>Crouch, jump</dd>
       <dt><kbd>Alt</kbd></dt><dd>Lean, with A or D</dd>
       <dt><kbd>V</kbd></dt><dd>Kick doors, balls, people</dd>
+      </dl><h2>What the screen tells you</h2><dl>
+      <dt>Arrow, top left</dt><dd>Where the wind blows, seen from where you look. It pushes bullets, grenades, smoke and drones. Aim into it over long distances</dd>
+      <dt>Shot figures</dt><dd>What your last round had left, in joules, at every wall, plate and body it met. Choose when they show under Options</dd>
       </dl><h2>Staying alive</h2><dl>
       <dt><kbd>H</kbd></dt><dd>Treat your worst injury</dd>
       <dt><kbd>Tab</kbd></dt><dd>Look over your body and choose what to use</dd>
+      <dt><kbd>K</kbd></dt><dd>Let go, once your heart has stopped and you would rather not wait for help</dd>
       <dt><kbd>E</kbd></dt><dd>Help the person in front of you: bandage, CPR, cut loose, cuff</dd>
       <dt><kbd>T</kbd></dt><dd>Shout to surrender</dd>
       <dt><kbd>P</kbd></dt><dd>Pause</dd>

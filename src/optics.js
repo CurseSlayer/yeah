@@ -2,6 +2,7 @@
 // as it is; a red dot is thrown to infinity, so it stays on the target however the head moves behind the window.
 import * as THREE from 'three';
 import { V, Q, clamp, lerp } from './physics.js';
+import { ROUNDS, flight } from './ballistics.js';
 
 const TAN = Math.tan, vert = 'varying vec3 g; varying vec3 e; uniform mat4 inv; void main(){ g=position; e=(inv*vec4(cameraPosition,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
 // The window of a red dot or holographic sight
@@ -59,7 +60,7 @@ export class Optics {
     const G = this.game, o = m.o, k = this.mag(it), eye = _e.copy(G.cam.position).applyMatrix4(u.inv.value), dist = Math.max(.05, eye.z), half = Math.atan(o.r / .1 / k * .98); // eye is behind the lens, in its own frame
     u.on.value = clamp((p.adsV - .55) * 3.2, 0, 1); u.mag.value = k; u.fovt.value = TAN(half); u.px.value = 2.2 / (o.r / dist / TAN(G.cam.fov * Math.PI / 360) * G.post.rt.height); u.eye.value.set(clamp(eye.x / .0125, -2, 2), clamp(eye.y / .0125, -2, 2)); u.t.value = this.rt.texture;
     const c = this.cam; m.getWorldPosition(_p); m.getWorldQuaternion(_q); if (this.last !== it) { this.last = it; c.quaternion.copy(_q); } c.quaternion.slerp(_q, 1 - Math.exp(-dt * 30)); // the hands' finest tremor would be a blur, not a jump
-    c.position.copy(_p); const zero = Math.atan((o.y - it.def.muzzle.y) / 60) + 4.905 * 60 / it.def.speed ** 2; c.quaternion.multiply(_q.setFromAxisAngle(X, -zero)); c.fov = half * 360 / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(); c.quaternion.multiply(_q.setFromAxisAngle(X, zero));
+    c.position.copy(_p); const zero = Math.atan((o.y - it.def.muzzle.y) / 60) + (it.def.load ? flight(ROUNDS[it.def.load], it.def.speed, G.air, 60).drop / 60 : 4.905 * 60 / it.def.speed ** 2); c.quaternion.multiply(_q.setFromAxisAngle(X, -zero)); c.fov = half * 360 / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(); c.quaternion.multiply(_q.setFromAxisAngle(X, zero));
     const g = it.group.visible, r = G.renderer, pt = G.fx.points.material.uniforms.h, h0 = pt.value; it.group.visible = false; pt.value = this.rt.height / (2 * TAN(half)); r.setRenderTarget(this.rt); r.clear(); r.render(G.scene, c); r.setRenderTarget(null); it.group.visible = g; pt.value = h0;
   }
 }

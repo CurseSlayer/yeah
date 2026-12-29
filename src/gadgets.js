@@ -99,7 +99,7 @@ export class Gadgets {
       const s = this.shells[i]; s.t -= dt; if (!s.fired && s.t < 4.6) { s.fired = true; G.audio.at('mortar', s.from, 1.4); } if (!s.sung && s.t < 1.5) { s.sung = true; if (!s.ghost) { const h = G.phys.cast(_v.set(s.at.x, s.at.y + 45, s.at.z), DOWN, 90, STATIC | PROP); if (h) s.at.y = s.at.y + 45 - h.t + .1; } G.audio.at('incoming', s.at, 2.4); if (G.player?.alive && G.player.eye.distanceTo(s.at) < 14) { G.hud.toast('Incoming!', 1.4); } }
       if (s.t <= 0) { this.shells.splice(i, 1); if (!s.ghost) { G.net?.ev('boom', +s.at.x.toFixed(2), +s.at.y.toFixed(2), +s.at.z.toFixed(2), s.by?.idx ?? -1, 1.3); G.boomAt(s.at, G.chars.includes(s.by) ? s.by : null, 1.3); } }
     }
-    for (let i = this.clouds.length - 1; i >= 0; i--) { const c = this.clouds[i]; c.t += dt; c.p.x += dt * .14; if (c.t > CLOUD.life) this.clouds.splice(i, 1); }
+    for (let i = this.clouds.length - 1; i >= 0; i--) { const c = this.clouds[i]; const A = G.air, S = A.speed; c.t += dt * (1 + Math.max(0, S - 2) * .07); c.dx = (c.dx || 0) - dt; if (c.dx <= 0) { c.dx = 1; const w = _w.set(A.x, 0, A.z).normalize(); c.held = !!G.phys.cast(_v.copy(c.p).setY(c.p.y + 1.2), w, CLOUD.r * .6, STATIC); } if (!c.held) { const k = A.share(1.4) * .55 * dt; c.p.x += A.x * k; c.p.z += A.z * k; } if (c.t > CLOUD.life) this.clouds.splice(i, 1); }
     for (const c of G.chars) { if (c.cig) this.puff(c, dt); if (c.settled > 0) c.settled -= dt; }
   }
   draw(dt) {

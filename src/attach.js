@@ -2,14 +2,14 @@
 // A gun's parts are five small numbers, one per slot, so they pack into two bytes for the network.
 import * as THREE from 'three';
 import { V } from './physics.js';
-import { GUNS, tube, ring, irons } from './guns.js';
+import { GUNS, tube, ring, irons, reckon } from './guns.js';
 
 const STEEL = '#26282b', DARK = '#17181a', WORN = '#4b4d50', RED = '#ff2a18', GREEN = '#4dff6a';
 export const SLOTS = ['sight', 'muzzle', 'under', 'side', 'mag'];
 export const SLOT_NAME = { sight: 'Sight', muzzle: 'Muzzle', under: 'Under the barrel', side: 'On the rail', mag: 'Magazine' };
 export const ATT = {
   sight: [{ name: 'Iron sights', does: 'Nothing to break, nothing in the way' }, { name: 'Red dot', does: 'Quick to find, both eyes open', w: .15, aim: 1.06, h: .032 }, { name: 'Holographic', does: 'A ring and a dot in a wide window', w: .28, h: .034 }, { name: '2x prism', does: 'Twice as close, still quick', w: .35, mag: 2, aim: .94, h: .034 }, { name: '4x scope', does: 'Fine crosshair with marks for holding over', w: .5, mag: 4, aim: .85, h: .036 }, { name: '3-9x scope', does: 'The wheel changes the power. Slow to find anything near', w: .75, mag: 6, zoom: true, aim: .72, h: .04 }],
-  muzzle: [{ name: 'Bare muzzle', does: 'As it left the factory' }, { name: 'Suppressor', does: 'Much quieter, no flash, a longer gun', w: .45, dmg: .95, recoil: .88, climb: .9, flash: .12, aim: .94, len: .165 }, { name: 'Muzzle brake', does: 'Less kick, more noise and flash', w: .12, recoil: .72, climb: .7, noise: 1.25, flash: 1.5, len: .06 }, { name: 'Flash hider', does: 'Hardly any flash, a little steadier', w: .08, climb: .9, flash: .3, len: .05 }, { name: 'Tight choke', does: 'Keeps the shot together further out', w: .1, spread: .55, len: .045 }, { name: 'Long barrel', does: 'Hits harder and straighter, handles slower', w: .6, dmg: 1.07, speed: 1.1, spread: .65, aim: .88, len: .12 }],
+  muzzle: [{ name: 'Bare muzzle', does: 'As it left the factory' }, { name: 'Suppressor', does: 'Much quieter, no flash, a longer gun', w: .45, speed: 1.01, recoil: .88, climb: .9, flash: .12, aim: .94, len: .165 }, { name: 'Muzzle brake', does: 'Less kick, more noise and flash', w: .12, recoil: .72, climb: .7, noise: 1.25, flash: 1.5, len: .06 }, { name: 'Flash hider', does: 'Hardly any flash, a little steadier', w: .08, climb: .9, flash: .3, len: .05 }, { name: 'Tight choke', does: 'Keeps the shot together further out', w: .1, spread: .55, len: .045 }, { name: 'Long barrel', does: 'Hits harder and straighter, handles slower', w: .6, speed: 1.07, spread: .65, aim: .88, len: .12 }],
   under: [{ name: 'Nothing', does: 'Hold it by the handguard' }, { name: 'Upright grip', does: 'Keeps the muzzle down', w: .15, climb: .76, recoil: .94 }, { name: 'Angled grip', does: 'Comes up to the eye faster', w: .12, aim: 1.2, climb: .92 }, { name: 'Bipod', does: 'Crouch or lie down and aim: hardly any kick', w: .5, bipod: true, aim: .95 }],
   side: [{ name: 'Nothing', does: 'Nothing to give you away' }, { name: 'Laser', does: 'Shows where the barrel points, to everyone. L switches it off', w: .1, laser: true, loose: .8 }, { name: 'Torch', does: 'Lights up dark rooms. L switches it off', w: .15, torch: true }, { name: 'Laser and torch', does: 'Both in one box. L switches them off', w: .25, laser: true, torch: true, loose: .8 }],
   mag: [{ name: 'Standard', does: 'What it was built for' }, { name: 'Extended', does: 'Half as many rounds again, slower to load', w: .3, cap: 1.5, reload: 1.18 }, { name: 'Pull tab', does: 'A loop of tape on the bottom: quicker to change', reload: .72 }],
@@ -33,12 +33,12 @@ const cache = {};
 export function fit(type, att) {
   const base = GUNS[type]; if (!base || base.melee || base.tool) return base; att = clean(type, att); const key = type + code(att); if (cache[key]) return cache[key];
   const d = Object.create(base), P = SLOTS.map((s, i) => ATT[s][att[i]]); d.att = att; d.flash = 1; d.aim = 1; d.reload = 1; d.hold = 1; d.loud = base.quiet || 1; d.rail = RAIL[type];
-  for (const p of P) { for (const k of ['recoil', 'climb', 'spread', 'dmg', 'speed', 'reload', 'aim', 'flash']) if (p[k]) d[k] *= p[k]; if (p.w) d.weight += p.w * (base.slot === 2 ? .5 : 1); if (p.noise) d.loud *= p.noise; if (p.loose) d.hold *= p.loose; for (const k of ['laser', 'torch', 'bipod']) if (p[k]) d[k] = p[k]; if (p.cap) d.cap = Math.round(base.cap * p.cap); }
+  for (const p of P) { for (const k of ['recoil', 'climb', 'spread', 'speed', 'reload', 'aim', 'flash']) if (p[k]) d[k] *= p[k]; if (p.w) d.weight += p.w * (base.slot === 2 ? .5 : 1); if (p.noise) d.loud *= p.noise; if (p.loose) d.hold *= p.loose; for (const k of ['laser', 'torch', 'bipod']) if (p[k]) d[k] = p[k]; if (p.cap) d.cap = Math.round(base.cap * p.cap); }
   const m = P[1], s = att[0]; if (m.len) { d.muzzle = base.muzzle.clone(); d.muzzle.z -= m.len * (base.slot === 2 ? .8 : 1); } if (att[1] === 1) { d.quiet = (base.quiet || 1) * (base.speed > 480 || base.pellets ? .42 : .26); d.loud = d.quiet; d.sound = base.pellets || base.speed > 480 ? 'supr' : 'supp'; }
   if (s) d.sight = d.rail[0] + (base.slot === 2 ? .017 : P[0].h); else if (STD[type]) d.sight = d.rail[0] + .024;
   if (s) { const [ry, rz] = d.rail, y = d.sight, small = base.slot === 2, L = s === 5 ? .2 : .15, c = rz + .005; // the glass: where it is, how wide, and how much it magnifies
     d.lens = s === 1 ? { y, z: rz - (small ? .008 : .003), w: small ? .02 : .03, h: small ? .019 : .035 } : s === 2 ? { y, z: rz - .02, w: .041, h: .043, holo: true } : s === 3 ? { y, z: rz + .0435, r: .0152, front: rz - .056, fr: .0185, mag: 2 } : { y, z: c + L / 2 + .017, r: .0192, front: c - L / 2 - .034, fr: s === 5 ? .024 : .02, mag: P[0].mag, zoom: s === 5 }; }
-  d.gripY = base.support.y - .018; if (att[2] === 1) d.support = V(0, d.gripY - .004, base.support.z - .03); d.lamp = base.slot === 2 ? V(0, base.muzzle.y - .034, base.muzzle.z + .035) : V(.034, base.muzzle.y - .002, base.support.z - .1); d.pen = base.pen * (d.speed / base.speed) ** .5; return (cache[key] = d);
+  d.gripY = base.support.y - .018; if (att[2] === 1) d.support = V(0, d.gripY - .004, base.support.z - .03); d.lamp = base.slot === 2 ? V(0, base.muzzle.y - .034, base.muzzle.z + .035) : V(.034, base.muzzle.y - .002, base.support.z - .1); reckon(d); return (cache[key] = d);
 }
 
 export function dress(k, d) {
