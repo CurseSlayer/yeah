@@ -1,7 +1,7 @@
 // Damage you can see. Bullets push the skin in and leave a torn hole, big rounds and clubs cave the bone in, and the way out is worse than the way in.
 import * as THREE from 'three';
 import { V, Q, clamp, lerp } from './physics.js';
-import { Kit } from './mesh.js';
+import { Kit, merge } from './mesh.js';
 import { dice } from './charmesh.js';
 
 const _a = V(), _b = V(), _c = V(), _p = V(), _n = V(), _r = V(), _q = Q(), Z = V(0, 0, 1), ray = new THREE.Ray();
@@ -27,7 +27,7 @@ export const scorch = (geo, p, d, r, h) => dent(geo, p, d, r, h, { core: SOOT, r
 // Bone gives way as one piece: everything on the struck side is pushed back to a shallow bowl, and what is squeezed goes out sideways.
 // The same sum moves the skin, the face, the helmet and any wound that was already there, so they stay together.
 // b: { p, d, k, kind, r }, all in the part's own space. kind 0 is a skull, 1 the shaft of a limb, 2 a hand, a foot or a rib cage
-const wild = (x, y, z) => { const a = Math.sin(x * 97 + Math.sin(y * 83 + 1) * 1.9 + z * 31), b = Math.sin(y * 109 + Math.sin(z * 71 + 2) * 2.1 - x * 23), c = Math.sin(z * 121 + Math.sin(x * 89) * 1.7 + y * 37); return a * b * .55 + b * c * .45 + Math.sin(x * 283 + c * 2) * Math.sin(y * 311 + a * 2) * .3; };
+const wild = (x, y, z) => { const a = Math.sin(x * 97 + Math.sin(y * 83 + 1) * 1.9 + z * 31), b = Math.sin(y * 109 + Math.sin(z * 71 + 2) * 2.1 - x * 23), c = Math.sin(z * 121 + Math.sin(x * 89) * 1.7 + y * 37); return a * b * .55 + b * c * .45 + Math.sin(x * 283 + c * 2) * Math.sin(y * 311 + a * 2) * .1; };
 export function squash(v, b) {
   const { p, d, k, r, kind } = b;
   if (kind === 1) { // the shaft kinks and flattens where it broke
@@ -39,31 +39,69 @@ export function squash(v, b) {
 export const blow = (p, d, k, r, kind) => { const b = { p: p.clone(), d: d.clone(), k, r, kind }; if (kind === 1) { b.d.y = 0; if (b.d.lengthSq() < 1e-4) b.d.set(1, 0, 0); b.d.normalize(); } b.u0 = -(p.x * d.x + (p.y - (kind ? 0 : .014 * r / .1)) * d.y + p.z * d.z); return b; };
 export function crush(geo, b, paint) {
   const pos = geo.attributes.position, col = geo.attributes.color, nor = geo.attributes.normal; for (let i = 0; i < pos.count; i++) {
-    _p.fromBufferAttribute(pos, i); const f = squash(_p, b); if (f < .003) continue; pos.setXYZ(i, _p.x, _p.y, _p.z); _n.fromBufferAttribute(nor, i); const j = wild(_p.x * 2, _p.y * 2, _p.z * 2); _n.addScaledVector(b.d, -f * .7).add(_q3.set(j, wild(_p.y, _p.z, _p.x), -j).multiplyScalar(f * .45)).normalize(); nor.setXYZ(i, _n.x, _n.y, _n.z);
+    _p.fromBufferAttribute(pos, i); const f = squash(_p, b); pos.setXYZ(i, _p.x, _p.y, _p.z); if (f < .003) continue; _n.fromBufferAttribute(nor, i); const j = wild(_p.x * 2, _p.y * 2, _p.z * 2); _n.addScaledVector(b.d, -f * .7).add(_q3.set(j, wild(_p.y, _p.z, _p.x), -j).multiplyScalar(f * .45)).normalize(); nor.setXYZ(i, _n.x, _n.y, _n.z);
     if (paint) { const e = b.kind === 1 ? f : clamp(1.15 - b.a * .95, 0, 1) * Math.min(1, f * 3), a = clamp(e * 1.7 - .5 + j * .55, 0, .96) * paint, c = e > .72 && j > -.25 ? CORE : RIM; col.setXYZ(i, lerp(col.getX(i), c[0], a), lerp(col.getY(i), c[1], a), lerp(col.getZ(i), c[2], a)); if (geo.wet && a > .3) geo.wet[i] = 1; }
   }
   pos.needsUpdate = col.needsUpdate = nor.needsUpdate = true; geo.boundingSphere = null;
 }
 const _q3 = V();
 
-let _m; const mat = () => (_m ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24, side: THREE.DoubleSide }));
-const cache = {};
+// A wound goes in below the skin, but the skin over it is still one piece. So its depth is written as if it lay three centimetres
+// nearer, as long as it faces you: you look down into the hole, and an arm in front of it still hides it
+let _m; const mat = () => { if (_m) return _m; _m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .24, side: THREE.DoubleSide }); _m.onBeforeCompile = o => { o.vertexShader = o.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { float away = length(mvPosition.xyz), face = dot(normalize(normalMatrix * vec3(0., 0., 1.)), -mvPosition.xyz / away); vec4 near = projectionMatrix * vec4(mvPosition.xyz * (1. - min(.3, .03 * smoothstep(.05, .4, face) / away)), 1.); gl_Position.z = near.z / near.w * gl_Position.w; }`); }; return _m; };
+const cache = {}, _h = new THREE.Color(), _i = new THREE.Color();
+const FLESH = [[0, '#0a0102'], [.28, '#240304'], [.45, '#5a0b0a'], [.6, '#8a1f18'], [.8, '#5a0a0a'], [1, '#2c0505']];
+// One torn surface: rings of points from the bottom of the hole up over a swollen lip and down under the skin again,
+// ragged all round and pulled out into points where the skin ripped. fat is how much yellow shows in the lip
+function rag(rnd, { deep = .1, lip = .08, rips = 7, len = .5, sy = 1, stops = FLESH, m = 9, n = 60, fat = .5, lump = .05 }) {
+  const P = [], C = [], I = [], ray = Array.from({ length: rips }, (_, i) => [(i + rnd(.8)) / rips * 6.283, rnd(.05, .15), len * rnd(.25, 1)]), h = [rnd(6), rnd(6), rnd(6), rnd(6)];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+    const a = i % n / n * 6.2832, t = j / m, S = Math.sin; let rip = 0; for (const [b, w, l] of ray) { const d = Math.atan2(S(a - b), Math.cos(a - b)); rip += l * Math.exp(-d * d / (w * w)); }
+    const r = t * (1 + (.1 * S(a * 3 + h[0]) + .07 * S(a * 7 + h[1]) + .05 * S(a * 17 + h[2]) + rip) * t * t), u = Math.min(1, t / .58), g = S(a * 11 + t * 9 + h[1]) * S(t * 15 + a * 5 + h[3]);
+    P.push(Math.cos(a) * r, S(a) * r * sy, (t < .58 ? lerp(-deep, lip, u * u * (3 - 2 * u)) : lerp(lip, -.05, ((t - .58) / .42) ** 1.2)) * (1 + .35 * S(a * 5 + h[2])) + g * lump * (1 - t * .8));
+    const q = clamp(t + g * .09, 0, 1); let k = 0; while (k < stops.length - 2 && stops[k + 1][0] < q) k++; const [t0, c0] = stops[k], [t1, c1] = stops[k + 1]; _h.set(c0).lerp(_i.set(c1), clamp((q - t0) / (t1 - t0), 0, 1)); const y = clamp((S(a * 9 + h[0]) * S(a * 23 + h[3]) + .1) * 3, 0, 1) * Math.exp(-(((t - .66) / .07) ** 2)) * fat; _h.lerp(_i.set('#c09a5e'), y * .8); _h.multiplyScalar(1 + .25 * S(a * 31 + t * 20)); C.push(_h.r, _h.g, _h.b);
+    if (j < m && i < n) { const o = j * (n + 1) + i; I.push(o, o + n + 1, o + 1, o + 1, o + n + 1, o + n + 2); }
+  }
+  return done(P, C, I);
+}
+const done = (P, C, I) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals(); return g; };
+// Shreds of skin and muscle hanging off the lip: each narrows to a point, curls and lies over against the body
+function shreds(rnd, n, r, len, lift, cols, out = 1) {
+  const P = [], C = [], I = [], N = 5; for (let i = 0; i < n; i++) {
+    const a = (i + rnd(.9)) / n * 6.283, L = len * rnd(.25, 1) ** 1.4, w = r * rnd(.07, .2), curl = rnd(-.9, .9), up = lift * rnd(.3, 1.2), o = P.length / 3, c = cols[i % cols.length];
+    for (let j = 0; j <= N; j++) { const s = j / N, q = a + curl * s * s * L, d = r * rnd(.96, 1.03) + out * L * s, e = w * (1 - s) ** .6 * (j === N ? 0 : rnd(.65, 1.25)), z = .03 + up * Math.sin(s * 2.4) - .05 * s * s; for (const k of [-1, 1]) { P.push(Math.cos(q) * d - Math.sin(q) * e * k, Math.sin(q) * d + Math.cos(q) * e * k, z + k * e * curl * .5); _h.set(c).multiplyScalar(1.15 - s * .6 + rnd(-.12, .12)); C.push(_h.r, _h.g, _h.b); } if (j < N) { const v = o + j * 2; I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); } }
+  } return done(P, C, I);
+}
 // The torn part itself, about 1 across, facing +Z: entry, exit, slash, crater (bone showing), plate (a hole in armour)
 function hole(kind, v) {
-  if (cache[kind + v]) return cache[kind + v]; const rnd = dice(v * 77 + kind.length * 13 + 5), k = new Kit(), fan = (n, r0, r1, z0, z1, c, jag, sy = 1) => { const P = [], I = []; for (let i = 0; i <= n; i++) { const a = i % n / n * 6.2832, j = 1 + (i % n % 2 ? jag : -jag) * (.5 + ((i % n * 7 + v * 3) % 5) / 5); P.push(Math.cos(a) * r0, Math.sin(a) * r0 * sy, z0, Math.cos(a) * r1 * j, Math.sin(a) * r1 * j * sy, z1); if (i < n) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); k.add(g, c); };
-  const flaps = (n, r, len, c, lift) => { for (let i = 0; i < n; i++) { const a = (i + rnd(.6)) / n * 6.283, w = r * rnd(.35, .6), l = len * rnd(.6, 1.2); k.box(l, w, .035, c[i % c.length], Math.cos(a) * (r + l * .35), Math.sin(a) * (r + l * .35), lift * rnd(.4, 1), 0, -lift * 2.2, a); } }, shards = (n, r, s, lift) => { for (let i = 0; i < n; i++) { const a = rnd(6.283), q = r * rnd(.6, 1.15); k.add(new THREE.TetrahedronGeometry(s * rnd(.6, 1.2)), i % 3 ? '#e2d6b8' : '#b99c86', Math.cos(a) * q, Math.sin(a) * q, lift * rnd(.2, 1), rnd(6), rnd(6), rnd(6), [1, 1.7, .45]); } }, meat = (n, r, s) => { for (let i = 0; i < n; i++) { const a = rnd(6.283), q = r * Math.sqrt(rnd()); k.ball(s * rnd(.6, 1.2), ['#7d1210', '#560a0a', '#91251d', '#3c0607'][i % 4], Math.cos(a) * q, Math.sin(a) * q, .01, [1, .8, .5], 6); } };
-  if (kind === 'entry') { fan(14, 0, .5, -.04, .05, '#120203', .1); fan(14, .46, .8, .06, .0, '#5e0b0b', .16); meat(4, .5, .09); }
-  else if (kind === 'exit') { fan(16, 0, .62, -.1, .06, '#170203', .2); fan(16, .55, 1, .1, .0, '#6b0d0c', .3); meat(14, .75, .15); flaps(9, .62, .5, ['#7d1512', '#4d0808', '#a2574a'], .22); }
-  else if (kind === 'crater') { fan(18, 0, .75, -.16, .02, '#1c0304', .2); fan(18, .7, 1.08, .06, .0, '#6b0d0c', .28); meat(16, .7, .16); shards(11, .85, .16, .12); flaps(7, .85, .36, ['#6b0f0d', '#8c3a30'], .16); }
+  if (cache[kind + v]) return cache[kind + v]; const rnd = dice(v * 77 + kind.length * 13 + 5), k = new Kit(), G = [], RED = ['#7d1512', '#4d0808', '#8c2f26', '#5f0f0c'], SKIN = [...RED, '#a2574a'];
+  const chips = (n, r, s, lift) => { for (let i = 0; i < n; i++) { const a = rnd(6.283), q = r * rnd(.6, 1.1), g = new THREE.TetrahedronGeometry(s * rnd(.5, 1.2)); k.add(g, ['#d9cba9', '#b99c86', '#8f4a3c'][i % 3], Math.cos(a) * q, Math.sin(a) * q, lift * rnd(.2, 1), rnd(6), rnd(6), rnd(6), [1, 1.8, .35]); } }, meat = (n, r, s, z = .01) => { for (let i = 0; i < n; i++) { const a = rnd(6.283), q = r * Math.sqrt(rnd()); k.ball(s * rnd(.5, 1.2), ['#7d1210', '#560a0a', '#91251d', '#3c0607'][i % 4], Math.cos(a) * q, Math.sin(a) * q, z * rnd(.3, 1.4), [1.3, .7, .5], 6); } };
+  // a broken end of bone: a shaft that stops in splinters, with the soft red core showing
+  const stump = (r, L, x, y, z, rx, ry, rz) => { const P = [], C = [], I = [], n = 12, jag = Array.from({ length: n }, () => rnd(.05, .42) ** 1.3), put = (a, q, y, c, f = 1) => { P.push(Math.cos(a) * q, y, Math.sin(a) * q); _h.set(c).multiplyScalar(f); C.push(_h.r, _h.g, _h.b); }; for (let i = 0; i <= n; i++) { const a = i % n / n * 6.2832, j = jag[i % n] * L; put(a, r * 1.02, -L * .5, '#6b1a14'); put(a, r * .96, L * .1, '#cdbd9b', .85 + .15 * Math.sin(i * 2.6)); put(a, r * .98, L * .2 + j, '#ddd0b0', .9 + .1 * Math.sin(i * 4.1)); put(a, r * .62, L * .2 + j * .82, '#c08a70'); put(a, r * .2, L * .12, '#6e1512'); if (i < n) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 5, o + 1, o + 6); } } const g = done(P, C, I); g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), Q().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1))); G.push(g); };
+  if (kind === 'entry') { G.push(rag(rnd, { deep: .12, lip: .06, rips: 5, len: .16, fat: .15, lump: .02, stops: [[0, '#070101'], [.4, '#1c0203'], [.62, '#6b0f0d'], [.8, '#3a0606'], [1, '#2a0505']] })); meat(3, .4, .07, -.03); }
+  else if (kind === 'exit') { G.push(rag(rnd, { deep: .2, lip: .13, rips: 8, len: .55 }), shreds(rnd, 13, .66, .6, .16, SKIN)); meat(12, .5, .12, .02); }
+  else if (kind === 'crater') { G.push(rag(rnd, { deep: .26, lip: .1, rips: 9, len: .5, fat: .35 }), shreds(rnd, 11, .8, .5, .12, SKIN)); meat(16, .62, .13, -.02); chips(9, .72, .13, .08); }
   else if (kind === 'cave') { // an opened skull: broken plates standing up round what was inside
-    fan(22, 0, .8, -.3, -.02, '#1a0304', .16); fan(22, .74, 1.12, .05, -.02, '#5e0b0b', .3); for (let i = 0; i < 26; i++) { const a = rnd(6.283), q = .62 * Math.sqrt(rnd()); k.ball(.13 * rnd(.6, 1.2), ['#8d4a46', '#a5655c', '#6d1f1e', '#7d1210', '#b07a6c'][i % 5], Math.cos(a) * q, Math.sin(a) * q, -.13 + rnd(.09), [1.2, .8, .6], 7); } shards(17, .84, .24, .13); shards(7, .45, .13, .0); flaps(11, .92, .42, ['#6b0f0d', '#8c3a30', '#a2574a'], .15); }
+    G.push(rag(rnd, { deep: .36, lip: .06, rips: 13, len: .24, fat: .2, lump: .07, stops: [[0, '#1a0304'], [.3, '#4a1614'], [.55, '#7d2620'], [.7, '#6b0f0d'], [1, '#2e0505']] }), shreds(rnd, 12, .92, .42, .1, SKIN)); for (let i = 0; i < 30; i++) { const a = rnd(6.283), q = .6 * Math.sqrt(rnd()); k.ball(.11 * rnd(.6, 1.2), ['#8d4a46', '#a5655c', '#6d1f1e', '#7d1210', '#b07a6c'][i % 5], Math.cos(a) * q, Math.sin(a) * q, -.15 + rnd(.1), [1.3, .8, .6], 7); } chips(15, .8, .17, .07); }
   else if (kind === 'break') { // both ends of a bone, through the skin
-    fan(16, 0, .7, -.1, .0, '#170203', .22, .7); fan(16, .62, 1.1, .05, -.02, '#6b0d0c', .3, .7); meat(16, .65, .15); for (const s of [-1, 1]) { k.box(.17, .62, .16, '#dccfae', s * .07, s * .16, .2, .55 * s, .1, s * .34).box(.1, .1, .1, '#7d1512', s * .13, s * .42, .33); } shards(9, .5, .17, .26); flaps(7, .8, .36, ['#6b0f0d', '#8c3a30'], .16); }
-  else if (kind === 'bone') { fan(14, 0, .6, -.05, .05, '#170203', .2); fan(14, .55, 1, .08, .0, '#6b0d0c', .25); meat(9, .6, .14); shards(5, .4, .2, .3); k.box(.2, .75, .18, '#e6dbc0', .05, .05, .22, .7, .2, .5); }
-  else if (kind === 'slash') { fan(22, 0, .85, -.12, .03, '#1a0304', .08, .13); fan(22, .8, 1.12, .05, 0, '#7a1512', .1, .24); for (let i = 0; i < 9; i++) k.ball(.055 * rnd(.7, 1.3), i % 3 ? '#6b0f0d' : '#c99a6a', (i / 8 - .5) * 1.3, rnd(-.05, .05), .0, [1.4, .7, .4], 6); }
-  else { fan(12, 0, .55, -.06, .05, '#060606', .12); fan(12, .5, 1, .07, 0, '#77735f', .3); flaps(7, .6, .3, ['#8a8468', '#4b4a40'], .16); }
-  return (cache[kind + v] = k.geo());
+    G.push(rag(rnd, { deep: .16, lip: .07, rips: 8, len: .45, sy: .75 }), shreds(rnd, 9, .8, .4, .12, SKIN)); meat(16, .6, .13, .02); stump(.13, .62, .06, .12, .1, .75, .1, .34); stump(.12, .5, -.08, -.2, .04, 2.3, .2, -.3); chips(9, .5, .13, .16); }
+  else if (kind === 'bone') { G.push(rag(rnd, { deep: .12, lip: .1, rips: 7, len: .45 }), shreds(rnd, 8, .7, .4, .14, SKIN)); meat(9, .55, .12, .02); chips(7, .42, .13, .1); stump(.13, .55, .02, -.04, -.02, .9, .2, rnd(6)); }
+  else if (kind === 'slash') { G.push(rag(rnd, { deep: .1, lip: .05, rips: 4, len: .1, sy: .2, fat: .9, lump: .02 })); for (let i = 0; i < 9; i++) k.ball(.05 * rnd(.7, 1.3), i % 3 ? '#6b0f0d' : '#c99a6a', (i / 8 - .5) * 1.3, rnd(-.04, .04), -.01, [1.4, .7, .4], 6); }
+  else { G.push(rag(rnd, { deep: .1, lip: .08, rips: 7, len: .35, fat: 0, lump: .015, stops: [[0, '#050505'], [.45, '#0d0c0b'], [.62, '#8a8468'], [.8, '#4b4a40'], [1, '#2b2a25']] }), shreds(rnd, 7, .66, .3, .14, ['#8a8468', '#4b4a40', '#6a6552'])); }
+  const rest = k.geo(); return (cache[kind + v] = merge(rest ? [...G, rest] : G));
 }
-export function tear(kind, at, out, size, spin, stretch) {
-  const m = new THREE.Mesh(hole(kind, (spin * 3 | 0) % 3), mat()); m.position.copy(at).addScaledVector(out, .0015); m.quaternion.setFromUnitVectors(Z, out).multiply(_q.setFromAxisAngle(Z, spin)); m.scale.set(size * (stretch || 1), size, size); m.receiveShadow = true; m.isTear = true; return m;
+// The skin round a wound as a curved sheet, z = a + bx + cy + dx² + ey² + fxy, found from the corners nearest to it, in the wound's own space
+function sheet(geo, at, q, R) {
+  const P = geo.attributes.position, N = geo.attributes.normal, inv = _q2.copy(q).invert(), A = Array.from({ length: 6 }, () => new Float64Array(7)); let n = 0; _n.set(0, 0, 1).applyQuaternion(q);
+  for (let i = 0; i < P.count; i++) { _r.set(P.getX(i) - at.x, P.getY(i) - at.y, P.getZ(i) - at.z); const l = _r.lengthSq(); if (l > R * R || N.getX(i) * _n.x + N.getY(i) * _n.y + N.getZ(i) * _n.z < .15) continue; _r.applyQuaternion(inv).divideScalar(R); const f = [1, _r.x, _r.y, _r.x * _r.x, _r.y * _r.y, _r.x * _r.y], w = 1.05 - l / R / R; for (let j = 0; j < 6; j++) { for (let k = 0; k < 6; k++) A[j][k] += f[j] * f[k] * w; A[j][6] += f[j] * _r.z * w; } n++; }
+  if (n < 9) return null; for (let j = 0; j < 6; j++) A[j][j] += .004 * n * (j > 2 ? 1 : .05);
+  for (let j = 0; j < 6; j++) { let b = j; for (let k = j + 1; k < 6; k++) if (Math.abs(A[k][j]) > Math.abs(A[b][j])) b = k; [A[j], A[b]] = [A[b], A[j]]; if (Math.abs(A[j][j]) < 1e-9) return null; for (let k = 0; k < 6; k++) if (k !== j) { const m = A[k][j] / A[j][j]; for (let c = j; c < 7; c++) A[k][c] -= m * A[j][c]; } }
+  const c = A.map((r, j) => r[6] / r[j]); return (x, y) => { x /= R; y /= R; const m = Math.max(1, Math.hypot(x, y)); x /= m; y /= m; return clamp(c[0] + c[1] * x + c[2] * y + c[3] * x * x + c[4] * y * y + c[5] * x * y, -.8, .8) * R; };
+}
+const _q2 = Q();
+export function tear(kind, at, out, size, spin, stretch = 1, geo) {
+  let g = hole(kind, (spin * 3 | 0) % 3); const q = Q().setFromUnitVectors(Z, out).multiply(_q.setFromAxisAngle(Z, spin)), f = geo && size > .0095 && sheet(geo, at, q, Math.max(.034, size * 1.7));
+  if (f) { g = g.clone(); const P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) + f(P.getX(i) * size * stretch, P.getY(i) * size) / size); g.boundingSphere = null; }
+  const m = new THREE.Mesh(g, mat()); m.position.copy(at).addScaledVector(out, f ? .0006 : .0015); m.quaternion.copy(q); m.scale.set(size * stretch, size, size); m.receiveShadow = true; m.isTear = true; return m;
 }

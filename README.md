@@ -62,6 +62,9 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | M | Battlefield and sandbox: call six mortar rounds onto the spot you are looking at |
 | O | Night vision goggles |
 | I | Light a cigarette, or put it out |
+| Y | Slow motion, bullet time, normal speed (playing alone) |
+| 7 | Shot camera: off, shots that hit somebody, every shot (playing alone) |
+| 6 | X-ray of your last shot, full screen. Any key closes it |
 | H | Treat your worst injury |
 | Tab | Body screen: vital signs, injuries, and everything in your medical pouch. Also works on the person in front of you |
 | E | Help the person in front of you: bandage, CPR, cut loose, cuff. Or get into a car, and out again |
@@ -86,7 +89,7 @@ Touch controls appear by themselves, and go away again when you use a mouse. Hol
 | Switch, Grenade, Crouch, Jump, Kick | As they say |
 | Breath, Zoom | Appear while you aim through a scope |
 | Body, Spawn, Map, Menu | Body screen, spawn menu in the sandbox, map in a battle, pause |
-| More | Going limp, leaning, swapping hands, smoke, orders for your squad, torch, goggles, cigarette, shouting, both drones, the mortar and the rest |
+| More | Going limp, leaning, swapping hands, smoke, orders for your squad, torch, goggles, cigarette, shouting, both drones, the mortar, slow motion, the shot camera, the last x-ray and the rest |
 
 In a car or a drone the buttons change to match. **Options** has the look speed, the button size, and a switch for the slight slowing of the view over an enemy.
 
@@ -183,7 +186,7 @@ The numbers are tuned for a game. This is not medical advice.
 - **Uniforms**: fourteen, from field green and tiger stripe to winter white, old wool and a hired hand's own clothes. Pick yours on the same page, or wear what your side wears. Each side draws a different one for every battle, and medics, gunners and the rest carry the kit of their trade.
 - **Running** tires you, and faster under heavy armour. Out of breath you run slowly and aim badly until you have rested.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
-- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. Heads can also be broken right in and stay on, by a close shotgun, a heavy round, a blast, a pipe or a boot, and so can arms, legs, hands and ribs. The same blasts and rounds, and the axe, may take them off instead. **Options** has a setting for less gore, or none.
+- **Wounds** change the body's shape: bullets leave dents and torn holes, bigger rounds and clubs cave the skull in, and the way out is worse than the way in. The size of each comes from the joules the round left on its way. Heads, arms, legs, hands and ribs can be broken right in and stay on. They come off only when far more than that arrives at once: a 12.7 round through the neck or a limb, a bomb going off within arm's length, or several blows of the axe. No single shot to the head from any gun takes it off. **Options** has a setting for less gore, or none.
 - **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
 - **Armour** has a strength in joules, see below, and every hit takes some of it away. The blocks next to your body show roughly how many are left. A stopped round still hurts, and two in the same spot get through sooner. Pick up a vest or helmet to wear it; the old one drops.
 
@@ -273,6 +276,16 @@ Both sides use the same rules. They fire from cover and hide again, pin people d
 
 They seldom give up. It takes a gun in the face with nothing left to answer it, or being badly hurt, alone and out of ammunition at once, and more than half never do. **Giving up** under **Options** turns it off or makes it more common. Do not shoot people who have: cuff them with `E`.
 
+**Holes** in walls, doors, crates, cars and armour are as big as the sums say, for each material: a clean punched ring in steel, splinters along the grain in wood, a crater with a loosened rim in brick and concrete, a star of cracks in glass. A round that gets through leaves a second, wider hole on the far side. Holes in things that move go with them.
+
+## Slow motion, shot camera and x-ray
+
+- **Slow motion** (`Y`) runs the world at a quarter of its speed, and **bullet time** at three hundredths, slow enough to see each bullet cross a room with the shock wave it drags along. The bullet still does exactly what it would have done at full speed.
+- **The shot camera** (`7`) rides with your round from the muzzle, stops the clock when it strikes, shows the x-ray, and then the wound, or the hole and its far side. It is off until you turn it on. Any key skips it.
+- **The x-ray** opens in the corner whenever you hit something, and `6` shows the last one full screen. It draws the path through each layer in turn: walls and objects cut open, armour plate and fabric, then bones and organs. Beside each stands what it needed, what it was hit with, whether it held, and what was left. In a body, the pale bubble is the hollow the round throws open for a moment, and organs on the way are named, in red if they are badly hurt.
+
+Time can only be slowed when you play alone. Online the corner x-ray still works. **Options** has a setting for each.
+
 ## How it works
 
 - `src/character.js`: 15 jointed rigid bodies per person. Two-bone IK gives each limb a target pose and limited "muscles" chase it, so bumps, recoil and wounds all disturb it. When the muscles let go, the same body becomes a ragdoll with joint limits and drag. Also stepping, balance, hands, reloading and first aid.
@@ -281,6 +294,7 @@ They seldom give up. It takes a gun in the face with nothing left to answer it, 
 - `src/attach.js`, `src/bench.js`: gun attachments, and the menu pages for guns and bodies.
 - `src/sandbox.js`, `src/medic.js`, `src/icons.js`: the spawn menu, the body screen, and the pictures in them.
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.
+- `src/holes.js`: bullet holes, drawn with depth. `src/anatomy.js`: skeleton, organs and bullets as shapes. `src/xray.js`: the cut-open picture of a shot. `src/cinema.js`: slow motion, visible bullets and the shot camera.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.
 - `src/map.js`, `src/bot.js`: the level, its navigation grid, and the bots.
 - `src/field.js`, `src/front.js`, `src/battle.js`: the two battlefields, and their flags, squads, lives and reinforcements. `src/distant.js`: the simpler way of moving people who are far away. `src/staff.js`: the map and orders.
@@ -296,7 +310,7 @@ They seldom give up. It takes a gun in the face with nothing left to answer it, 
 
 ## Tests
 
-With Playwright and Chromium available, this boots the game headless and checks balance, reloading, grabbing, wounds, medicine, ragdolls, the menus, doors, touch controls on a pretend phone, and full bot rounds:
+With Playwright and Chromium available, this boots the game headless and checks balance, reloading, grabbing, wounds, medicine, ragdolls, bullet holes, the x-ray, the shot camera, the menus, doors, touch controls on a pretend phone, and full bot rounds:
 
 ```bash
 npm test

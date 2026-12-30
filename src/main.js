@@ -26,8 +26,10 @@ import { plain } from './surface.js';
 import { Optics } from './optics.js';
 import { Gadgets } from './gadgets.js';
 import { Drones } from './drone.js';
+import { XRay } from './xray.js';
+import { Cinema } from './cinema.js';
 import { Net, cleanName } from './net.js';
-import { Air, ROUNDS, flight, blast } from './ballistics.js';
+import { Air, ROUNDS, flight, blast, TORN } from './ballistics.js';
 import { connect, newCode, cleanCode, warmUp } from './links.js';
 
 export const TITLE = 'Routine Entry';
@@ -40,18 +42,18 @@ const YARD = [[13.8, 11], [18, 8], [23, 11], [12.6, 22], [21, 24.5], [24.5, 18],
 const LOADOUT = [['rifle', 'burst', 'smg', 'shotgun', 'shorty', 'quiet'], ['brick', 'rifle', 'twins', 'lmg', 'hunter', 'wasp']];
 const RACK = ['battle', 'heavyrifle', 'belt', 'autoshot', 'thumper', 'handcannon', 'axe', 'pipe', 'beam'];
 const FACE = { head: .035, chest: .11, pelvis: .08, uarm: .022, farm: .017, hand: .008, thigh: .06, shin: .04, foot: .015 }; // how much of each part faces a blast, square metres
-const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, uni: 0, crowd: 0, vest: 2, helm: 0, att: {}, gore: 2, yield: 1, hour: 'day', wind: 'any', calc: 1, sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true, detail: 'auto', assist: true, full: true, pads: 1 };
+const DEFAULTS = { play: 'solo', name: '', code: '', pistol: 'pistol', melee: 'knife', bots: true, mode: 'yard', side: 0, gun: 'rifle', cm: 188, build: 38, seed: 0, uni: 0, crowd: 0, vest: 2, helm: 0, att: {}, gore: 2, yield: 1, hour: 'day', wind: 'any', calc: 1, xray: 2, cine: 0, sens: 1, vol: .7, lines: 720, fov: 78, dot: true, hold: true, detail: 'auto', assist: true, full: true, pads: 1 };
 
 class Game {
   async init() {
     await Phys.init(); patchShaders();
     this.opt = { ...DEFAULTS }; try { Object.assign(this.opt, JSON.parse(localStorage.getItem('re-opt') || '{}')); } catch { /* storage may be blocked */ }
-    this.time = 0; this.acc = 0; this.chars = []; this.bots = []; this.items = new Set(); this.nades = []; this.phase = 'menu'; this.modeT = 0; this.keys = {}; this.look = [0, 0]; this.crouch = false; this.cidN = 0; this.roundTime = 330; for (const [k, l] of [['gun', LONG], ['pistol', SIDE], ['melee', HAND]]) if (!l.includes(this.opt[k])) this.opt[k] = l[0]; this.rate = 1; if (!this.opt.seed) this.opt.seed = 1 + (Math.random() * 1e6 | 0); this.opt.att = { ...this.opt.att };
+    this.time = 0; this.acc = 0; this.chars = []; this.bots = []; this.items = new Set(); this.nades = []; this.phase = 'menu'; this.modeT = 0; this.keys = {}; this.look = [0, 0]; this.crouch = false; this.cidN = 0; this.roundTime = 330; for (const [k, l] of [['gun', LONG], ['pistol', SIDE], ['melee', HAND]]) if (!l.includes(this.opt[k])) this.opt[k] = l[0]; if (!this.opt.seed) this.opt.seed = 1 + (Math.random() * 1e6 | 0); this.opt.att = { ...this.opt.att };
     this.tilt = 0; this.ease = COARSE ? .8 : 1; this.slow = { t: 0, n: 0, good: 0, need: 3, skip: true };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#a8926f', 26, 125); this.cam = new THREE.PerspectiveCamera(this.opt.fov, 1, .025, 260); this.cam.rotation.order = 'YXZ'; this.cam.layers.enable(0);
-    this.post = new Post(r); this.phys = new Phys(); this.audio = new Audio(); this.audio.vol = this.opt.vol; this.sky();
-    this.air = new Air(); this.tick = 0; this.crowd = new Crowd(this); this.staff = new Staff(this); this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.shots = new Ballistics(this); this.hud = new HUD(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this); this.motor = new Motor(this); this.gadgets = new Gadgets(this);
+    this.post = new Post(r); this.phys = new Phys(); this.audio = new Audio(); this.audio.game = this; this.audio.vol = this.opt.vol; this.sky();
+    this.air = new Air(); this.tick = 0; this.crowd = new Crowd(this); this.staff = new Staff(this); this.works = this.map = new GameMap(this); this.battle = new Battle(this); this.fx = new FX(this); this.hud = new HUD(this); this.xray = new XRay(this); this.cine = new Cinema(this); this.shots = new Ballistics(this); this.spawner = new SpawnMenu(this); this.medic = new Medic(this); this.optics = new Optics(this); this.drones = new Drones(this); this.motor = new Motor(this); this.gadgets = new Gadgets(this);
     this.touch = new Touch(this); this.input(); this.detail(); this.resize(); addEventListener('resize', () => this.resize());
     this.newRound('backdrop'); for (let i = 0; i < 30; i++) this.step();
     this.lastF = performance.now(); r.setAnimationLoop(t => this.loop(t)); setInterval(() => { if (document.hidden && this.net) this.loop(performance.now()); }, 50); $('load').remove(); this.menu(true);
@@ -90,8 +92,8 @@ class Game {
     addEventListener('keydown', e => { if (this.phase === 'menu') return; if (['Space', 'Tab', 'AltLeft'].includes(e.code) || e.altKey) e.preventDefault(); if (!e.repeat) this.keyDown(e.code); });
     addEventListener('keyup', e => { if (e.code === 'AltLeft') e.preventDefault(); if (e.code === 'KeyQ' && this.spawner.on && e.timeStamp - this.qT > 320) this.spawner.open(false); this.keyUp(e.code); });
     addEventListener('blur', () => { this.keys = {}; this.release(); });
-    document.addEventListener('mousemove', e => { if (this.phase === 'menu' || this.panel || !document.pointerLockElement && !this.noLock) return; this.turn(e.movementX, e.movementY); });
-    cv.addEventListener('mousedown', e => { if (this.phase === 'menu') return; e.preventDefault(); if (this.panel) return this.closePanels(); if (!document.pointerLockElement) { this.lock(); if (!this.noLock) return; } if (this.fpv) return this.drones.button(e.button); if (e.button === 0) this.player?.press('R', true); if (e.button === 2) this.player?.press('L', true); });
+    document.addEventListener('mousemove', e => { if (this.phase === 'menu' || this.panel || this.cine.on || !document.pointerLockElement && !this.noLock) return; this.turn(e.movementX, e.movementY); });
+    cv.addEventListener('mousedown', e => { if (this.phase === 'menu') return; e.preventDefault(); if (this.panel) return this.closePanels(); if (!document.pointerLockElement) { this.lock(); if (!this.noLock) return; } if (this.skip()) return; if (this.fpv) return this.drones.button(e.button); if (e.button === 0) this.player?.press('R', true); if (e.button === 2) this.player?.press('L', true); });
     addEventListener('mouseup', e => { if (e.button === 0) this.player?.press('R', false); if (e.button === 2) this.player?.press('L', false); });
     addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('wheel', e => this.wheel(e.deltaY), { passive: true });
@@ -99,9 +101,9 @@ class Game {
   }
   // Keys come from a keyboard or from the buttons in touch.js
   keyDown(code) {
-    if (this.phase === 'menu') return;
+    if (this.phase === 'menu') return; if (this.skip()) return;
       const k = KEYS[code]; if (k) this.keys[k] = 1;
-      const p = this.player; if (code === 'Escape' && this.panel) return this.closePanels(); if (code === 'Escape' || code === 'KeyP') return this.menu(true); if (code === 'KeyQ') { const on = !this.spawner.on; this.closePanels(); if (this.mode === 'yard') { this.spawner.open(on); this.qT = performance.now(); } else if (this.war) this.staff.open(!this.staff.on); return; } if (this.staff.key(code)) return; if (code === 'KeyZ' && this.mode === 'yard') return this.spawner.undo(); if (code === 'KeyK' && this.mode === 'yard') return this.net && !this.net.host ? this.net.ev('respawn') : this.respawn(); if (!p || !p.alive) return; if (code === 'KeyK' && p.body.arrest && p.body.outT > 3) { p.body.organs.brain = 0; return p.die(p.body.why || 'heart'); }
+      const p = this.player; if (code === 'Escape' && this.panel) return this.closePanels(); if (code === 'Escape' || code === 'KeyP') return this.menu(true); if (code === 'KeyQ') { const on = !this.spawner.on; this.closePanels(); if (this.mode === 'yard') { this.spawner.open(on); this.qT = performance.now(); } else if (this.war) this.staff.open(!this.staff.on); return; } if (this.staff.key(code)) return; if (code === 'Digit6') return this.xray.again(); if (code === 'KeyY') return this.cine.cycle(); if (code === 'Digit7') return this.cine.shots(); if (code === 'KeyZ' && this.mode === 'yard') return this.spawner.undo(); if (code === 'KeyK' && this.mode === 'yard') return this.net && !this.net.host ? this.net.ev('respawn') : this.respawn(); if (!p || !p.alive) return; if (code === 'KeyK' && p.body.arrest && p.body.outT > 3) { p.body.organs.brain = 0; return p.die(p.body.why || 'heart'); }
       if (p.ride && ['KeyC', 'KeyV', 'KeyX', 'Space', 'KeyF', 'KeyR', 'KeyN', 'KeyG', 'KeyL', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(code)) { if (code === 'KeyL' && p.ride.i === 0) { const v = p.ride.v; v.lights = !v.lights; this.audio.at('dry', p.eye, .5); } if (code === 'KeyV') this.chase = !this.chase; if (code === 'KeyC' || code === 'KeyX') this.motor.swap(p); return; }
       if (code === 'KeyO') return this.gadgets.goggles(); if (code === 'KeyZ' && this.war) return this.staff.order(); if (code === 'KeyM') return this.gadgets.mortar(); if (code === 'KeyU' && !p.ride) return this.drones.race();
       if (code === 'KeyJ') return this.drones.toggle(); if (this.fpv && (this.drones.key(code) || !['KeyT', 'Tab'].includes(code))) return;
@@ -111,6 +113,8 @@ class Game {
         case 'KeyT': this.shout(); break; case 'KeyL': if (p.gun?.def.laser || p.gun?.def.torch) { p.gun.lit = !p.gun.lit; this.audio.at('dry', p.eye, .4); } else p.say('No laser or torch on this gun'); break; case 'KeyG': p.ragdoll(); break; case 'Digit1': p.draw(1); break; case 'Digit2': p.draw(2); break; case 'Digit3': p.draw(3); break; case 'Digit4': this.grenade(); break; case 'Digit5': this.grenade('smoke'); break; case 'KeyI': this.gadgets.key(); break;
       }
   }
+  // Any key or click moves on from the shot camera or from a full-screen x-ray
+  skip() { if (this.cine.on) { this.cine.skip(); return true; } if (this.xray.on?.big) { this.xray.stop(); return true; } return false; }
   keyUp(code) { const k = KEYS[code]; if (k) this.keys[k] = 0; if (code === 'KeyR' && this.rT !== undefined && this.player?.alive) { if (this.time - this.rT < .3) { const p = this.player, g = p.gun; if (g?.def.mag && !g.hasMag && p.hands[p.offHand()].item?.kind !== 'mag') p.takeMag(); else p.loadMag(); } this.rT = undefined; } }
   turn(dx, dy, s = 1) { const k = .0021 * s * this.opt.sens * this.optics.slow(this.player?.gun, !this.fpv && this.player?.ctl.ads); this.look[0] -= clamp(dx, -300, 300) * k; this.look[1] -= clamp(dy, -300, 300) * k; }
   wheel(dy) { const p = this.player; if (!p || this.panel) return; if (this.fpv) return this.drones.turn(dy); if (p.adsV > .5 && p.gun?.def.lens?.zoom) return this.optics.turn(dy); if (p.gun?.beam) p.gun.beam.dist = clamp(p.gun.beam.dist - Math.sign(dy) * .35, 1.1, 22); for (const s of ['R', 'L']) { const h = p.hands[s]; if (h.reaching) h.ext = clamp(h.ext - Math.sign(dy) * .06, .3, .72); } }
@@ -123,7 +127,7 @@ class Game {
   async lock() { if (this.touch.on) { this.noLock = true; return; } if (document.pointerLockElement || this.letting || this.asking) return; this.asking = true; try { const r = $('view').requestPointerLock(); if (r?.then) await r; this.noLock = false; } catch { this.noLock = true; } this.asking = false; }
 
   menu(on) {
-    const m = $('menu'); if (on) { this.phase = 'menu'; this.closePanels(); this.keys = {}; this.release(); this.unlock(); } else this.phase = 'play';
+    const m = $('menu'); if (on) { this.phase = 'menu'; this.cine.end(); this.xray.stop(); this.closePanels(); this.keys = {}; this.release(); this.unlock(); } else this.phase = 'play';
     m.hidden = !on; $('hud').hidden = on; $('resume').hidden = !(on && this.mode && this.mode !== 'backdrop' && !(this.over && !this.net)); $('leave').hidden = !(on && this.net); for (const i of ['start', 'host', 'join']) $(i).disabled = !!this.net || !!this.joining; this.netText();
   }
   async begin(resume) {
@@ -163,7 +167,8 @@ class Game {
   fig() { const { seed, cm, build, uni } = this.opt; return { seed, cm, build, uni }; }
   kitOn() { return this.mode === 'homicide' ? { vest: 0, helm: 0 } : { vest: this.opt.vest, helm: this.opt.helm }; } // nobody dresses for a murder
 
-  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), yield: +f.get('yield'), hour: f.get('hour'), wind: f.get('wind'), calc: +f.get('calc'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), detail: f.get('detail'), assist: f.has('assist'), full: f.has('full'), pads: +f.get('pads'), crowd: +f.get('crowd'), uni: +f.get('uni') || 0, cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
+  readForm() { const f = new FormData($('form')); Object.assign(this.opt, { mode: f.get('mode'), side: +f.get('side'), gun: f.get('gun'), pistol: f.get('pistol'), melee: f.get('melee'), play: f.get('play'), name: f.get('name').trim().slice(0, 12), code: f.get('code'), bots: f.has('bots'), gore: +f.get('gore'), yield: +f.get('yield'), hour: f.get('hour'), wind: f.get('wind'), calc: +f.get('calc'), xray: +f.get('xray'), cine: +f.get('cine'), sens: +f.get('sens'), vol: +f.get('vol'), lines: +f.get('lines'), fov: +f.get('fov'), dot: f.has('dot'), detail: f.get('detail'), assist: f.has('assist'), full: f.has('full'), pads: +f.get('pads'), crowd: +f.get('crowd'), uni: +f.get('uni') || 0, cm: +f.get('cm'), build: +f.get('build'), vest: +f.get('vest'), helm: +f.get('helm') }); if (this.net) this.net.fig = this.fig(); this.cine.label(); this.save(); }
+  save() { try { localStorage.setItem('re-opt', JSON.stringify(this.opt)); } catch { /* fine */ } }
   fillForm() {
     const f = $('form'); this.bench = new Bench(this); f.addEventListener('input', e => { if (e.target.name === 'vol') this.audio.setVol(+e.target.value); });
     const page = n => { for (const s of document.querySelectorAll('#pages>section')) s.hidden = s.dataset.page !== n; for (const b of document.querySelectorAll('#nav [data-page]')) b.toggleAttribute('aria-current', b.dataset.page === n); this.bench.page(n); };
@@ -193,14 +198,14 @@ class Game {
     if (remote) { c.bleeding = 0; if (team === 4) c.mood = 'dummy'; return c; } const side = o.side || 'pistol'; if (this.mode === 'homicide') { for (const k of MED_KEYS) c.med[k] = k === 'bandage' ? 2 : 0; if (c.part === 'killer') { c.give('knife', true); c.med.adrenaline = 1; } if (c.part === 'gunman') c.give('revolver', true); } else if (o.melee) c.give(o.melee, true); if (this.mode === 'homicide'); else if (o.gun) { const att = k => (o.player ? this.opt.att[k] : randomFit(k, .3)); c.give(side, true, att(side)); c.give(o.gun, false, att(o.gun)); } else if (o.pistol) c.give(side); if (!o.player) { const b = new Bot(this, c, o.skill || rand(.75, 1.1)); b.role = o.role || 'roam'; b.post = o.post; this.bots.push(b); } else this.setPlayer(c); return c;
   }
   setPlayer(c) { this.player = c; c.isPlayer = true; c.hideHead(true); this.view = { roll: 0, p: V().copy(c.eye) }; this.nadesLeft = this.gadgets.smokes = this.mode === 'homicide' ? 0 : 2; this.gadgets.nvOn = false; this.crouch = false; this.look = [0, 0]; this.hud.el.dead.hidden = true; if (this.mode === 'homicide') { this.myPart = c.part; const t = { killer: ['You are the murderer', '3 draws your knife. Get people alone. Leave nobody standing'], gunman: ['You are armed', '2 draws your revolver. Find the murderer, and be sure before you shoot'], '': ['You are a bystander', 'Somebody here is a murderer. Stay together, find something to fight with'] }[c.part]; this.hud.announce(t[0], 4.5); this.set('goal', t[1]); } }
-  clear() { if (this.net) this.net.muted = true; this.closePanels(); this.spawner.made.length = 0; this.myPart = null; this.hud.quiet(); this.player = null; for (const c of this.chars) c.dispose(); this.chars.length = 0; this.bots.length = 0; for (const i of [...this.items]) i.dispose(); this.nades.length = 0; this.shots.list.length = 0; this.gadgets.clear(); this.staff.reset(); this.fx.clear(); this.map.reset(); this.setMap(this.mode); if (this.war) this.battle.ready(); this.look = [0, 0]; this.crouch = false; if (this.net) this.net.startRound(); }
+  clear() { if (this.net) this.net.muted = true; this.closePanels(); this.spawner.made.length = 0; this.myPart = null; this.hud.quiet(); this.player = null; for (const c of this.chars) c.dispose(); this.chars.length = 0; this.bots.length = 0; for (const i of [...this.items]) i.dispose(); this.nades.length = 0; this.shots.list.length = 0; this.cine.clear(); this.xray.clear(); this.gadgets.clear(); this.staff.reset(); this.fx.clear(); this.map.reset(); this.setMap(this.mode); if (this.war) this.battle.ready(); this.look = [0, 0]; this.crouch = false; if (this.net) this.net.startRound(); }
   // Weather for a round: how warm it is, how hard it blows and which way. Whoever hosts decides
   breeze(w = 'any') { const h = this.hourNow, r = rand, s = w === 'any' ? { day: () => r(1, 6), rain: () => r(4, 11), night: () => r(.4, 4) }[h]() : [.2, r(2, 4), r(6, 9), r(12, 16)][+w] ?? 2; this.airNow = [Math.round({ day: r(14, 25), rain: r(5, 11), night: r(0, 8) }[h]), +s.toFixed(1), +r(0, 6.283).toFixed(2)]; this.air.set(...this.airNow); }
   // Wind and drag on something thrown, kicked or launched. A: its face in square metres
   push(b, A, Cd) { const v = b.linvel(), p = b.translation(), s = this.air.share(clamp(p.y - (this.war ? this.map.y(p.x, p.z) : 0), .1, 60)), x = v.x - this.air.x * s, y = v.y, z = v.z - this.air.z * s, k = -.5 * this.air.rho * Math.hypot(x, y, z) * Cd * A * DT; b.applyImpulse({ x: x * k, y: y * k, z: z * k }, true); }
   // A bang close to the ears leaves them ringing. dB: a metre from the source
   ears(at, dB) { const p = this.player; if (!p?.alive || this.fpv) return; const L = dB - 20 * Math.log10(Math.max(1, p.eye.distanceTo(at))) - [0, 0, 4, 9][p.helm.lv]; if (L > 141) p.body.deaf = Math.min(1, p.body.deaf + (L - 141) / 20 * .034); }
-  readout(o) { if (this.opt.calc === 2 || this.opt.calc === 1 && this.mode === 'yard') this.hud.readout(o); }
+  readout(o) { if (this.cine.on) return; if (this.opt.calc === 2 || this.opt.calc === 1 && this.mode === 'yard') this.hud.readout(o); }
   newRound(mode) {
     if (mode === 'backdrop') this.hourNow = 'day'; else if (!this.net || this.net.host) this.hourNow = this.opt.hour === 'any' ? pick(['day', 'day', 'rain', 'night']) : this.opt.hour; if (!this.net || this.net.host) this.breeze(mode === 'backdrop' ? 1 : this.opt.wind); else this.air.set(...this.airNow || [19, 2, 1]); this.mode = mode; this.drones.clear(); this.clear(); this.modeT = 0; this.over = null; this.deathT = 0; this.hostage = null; this.works.ring.visible = mode === 'hostage'; this.hud.el.dead.hidden = true; this.nadesLeft = 2; const net = this.net, lead = !net || net.host;
     if (net?.host) net.rid++;
@@ -298,7 +303,7 @@ class Game {
       for (const p of c.list) { // splinters
         if (!p.attached) continue; const dir = V().subVectors(p.p, at), d = Math.max(.35, dir.length()); dir.divideScalar(d); let n = many * FACE[p.name.replace(/[RL]$/, '')] * c.len ** 2 / (12.57 * d * d) * (k < 1 ? .05 : 1), v = 0; for (let i = 0; i < 4 && Math.random() < 1 - Math.exp(-n); i++, n *= .6) { v ||= flight(ROUNDS.frag, 1300, this.air, d).v; const L = c.chord(p, p.p, dir); c.hit(p.name, V().copy(p.p).addScaledVector(dir, -L).add(V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(L * .5)), dir, 0, { owner, quiet: true, round: 'frag', v }); if (!p.attached) break; }
       }
-      if (d0 < 9) for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (d < 1.7 * big && c.parts[p.name].attached && /arm|thigh|shin|hand|foot|head/.test(p.name) && Math.random() < (p.name === 'head' ? .22 : .42) * k) c.sever(p.name, dir, owner); }
+      if (d0 < 9) for (const p of c.list) { const dir = V().subVectors(p.p, at), d = Math.max(.3, dir.length()); dir.divideScalar(d); const f = Math.max(0, 1 - d / 8) ** 2 * k; p.body.applyImpulse(V().copy(dir).multiplyScalar(p.mass * 13 * f).add({ x: 0, y: p.mass * 4 * f, z: 0 }), true); if (!c.alive || d > 6.5) continue; if (k < 1 || !p.attached || !/arm|thigh|shin|hand|foot|head/.test(p.name)) continue; const at1 = blast(kg, d), lim = p.name === 'head' ? TORN.head : /thigh/.test(p.name) ? TORN.thigh : TORN.limb; if (at1 > lim && Math.random() < .6) c.sever(p.name, dir, owner); else if (at1 > TORN.broken && Math.random() < .55) c.smash(p, V().copy(dir).applyQuaternion(Q().copy(p.body.rotation()).invert()).multiplyScalar(-.05), dir, clamp(at1 / lim, .3, 1), owner); }
       if (d0 < 5.5 * k) { c.balance = 0; c.fall(rand(1.6, 3)); if (c.alive && !c.immortal) c.body.knock(Math.min(.75, kPa / 210)); } }
     for (const i of this.items) { const d = V().copy(i.body.translation()).distanceTo(at); if (i.type === 'fuel' && !i.boom && d < 4.5) { i.fuse = Math.min(i.fuse ?? 9, .12 + d * .06); i.owner = owner; } else if (i.type === 'melon' && d < 3.5) this.splat(i, V(0, 1, 0)); }
     for (const v of this.map.vehicles || []) { const d = V().copy(v.body.translation()).distanceTo(at); if (d < 5.5 * big && v.hp > 0 && v.mineToDrive) v.hurt((v.T.armor ? 170 : 300) * big * (1 - d / (5.5 * big)) ** .7, owner); }
@@ -311,7 +316,7 @@ class Game {
 
   // ---- simulation ----
   step() {
-    this.time += DT; this.tick++; this.air.tick(DT); this.motor.step(DT); for (const c of this.chars) c.step(DT); this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
+    this.time += DT; this.tick++; this.air.tick(DT); this.motor.step(DT); for (const c of this.chars) c.step(DT); if (!this.cine.fine) this.shots.step(DT); this.net?.step(); this.phys.step(); if (this.net) this.net.simT += DT * 1000;
     for (const it of [...this.items]) {
       if (this.net && it.own !== this.net.n) continue;
       if (it.kind === 'nade' && !it.holder && !it.stowed && !it.body.isSleeping()) { const v = it.body.linvel(); if (v.x * v.x + v.y * v.y + v.z * v.z > 4) this.push(it.body, it.type === 'rocket' ? .006 : it.type === 'slug' ? .00126 : .003, it.type === 'rocket' ? .3 : it.type === 'slug' ? .35 : .8); }
@@ -341,13 +346,13 @@ class Game {
     const lead = !this.net || this.net.host; if (lead && !this.over && (this.chkT = (this.chkT || 0) - dt) <= 0) { this.chkT = 1; this.check(); } if (lead && this.mode === 'hostage' && !this.over && this.hostage?.alive && this.hostage.pos().distanceTo(V(EXTRACT.x, this.hostage.pos().y, EXTRACT.z)) < 3.5) this.finish(0, 'Captive recovered');
     if (this.timed && !this.over) { const left = lead ? this.limit - this.modeT : this.netClock || 0; this.set('clock', `${Math.max(0, left / 60 | 0)}:${String(Math.max(0, left % 60 | 0)).padStart(2, '0')}`); if (lead && left <= 0) { if (this.war) this.battle.timeUp(); else if (this.mode === 'raid') this.finish(1, 'Out of time'); else this.finish(0, `Help arrives. ${this.chars.find(c => c.part === 'killer')?.name || 'Somebody'} was the murderer`); } } else if (!this.timed) this.set('clock', '');
     if (this.over && !this.over.done && this.time - this.over.t > 5.5) this.next();
-    this.acc = Math.min(this.acc + dt, DT * 7); if (this.net) { this.net.simT = performance.now() - Math.floor(this.acc / DT) * DT * 1000; this.netText(); } while (this.acc >= DT) { this.step(); this.acc -= DT; }
+    this.acc = Math.min(this.acc + dt, DT * 7); if (this.net) { this.net.simT = performance.now() - Math.floor(this.acc / DT) * DT * 1000; this.netText(); } while (this.acc >= DT) { this.step(); this.acc -= DT; } if (this.cine.fine && dt > 0) this.shots.step(dt);
     this.net?.update();
   }
 
   orbit(a) { const c = this.cam, t = this.time * .2, o = a.parts.chest.mesh.position, d = V(Math.sin(t) * 2.8, 1.1, Math.cos(t) * 2.8), dn = d.length(); const h = this.phys.cast(o, d.clone().divideScalar(dn), dn, STATIC); c.position.copy(o).addScaledVector(d.divideScalar(dn), h ? Math.max(.4, h.t - .2) : dn); c.lookAt(o); }
   camera(dt) {
-    const c = this.cam, p = this.player; if (this.debugCam) { c.position.copy(this.debugCam[0]); c.lookAt(this.debugCam[1]); this.post.zone(c.position, 1); return; } if (this.fpv && (this.drones.mine || this.drones.racer)) return this.drones.camera(dt);
+    const c = this.cam, p = this.player; if (this.cine.on) return this.cine.camera(dt); if (this.debugCam) { c.position.copy(this.debugCam[0]); c.lookAt(this.debugCam[1]); this.post.zone(c.position, 1); return; } if (this.fpv && (this.drones.mine || this.drones.racer)) return this.drones.camera(dt);
     if (!p && this.net && this.chars.length) { this.orbit(this.chars.find(o => o.alive && o.team === this.net.side) || this.chars[0]); this.post.zone(c.position, dt); this.muzzleDot = null; return; }
     if (!p) { const t = this.time * .12; c.position.set(-20.4 + Math.sin(t) * .5, 1.55, 17.6); c.lookAt(-15.6, 1.2, 14.1); this.post.zone(c.position, 1); return; }
     const head = p.parts.head.mesh, q = _q.copy(head.quaternion), e = _e.setFromQuaternion(q, 'YXZ'), eye = _v.set(0, .012, -.07).applyQuaternion(q).add(head.position);
@@ -376,16 +381,17 @@ class Game {
     const low = this.light ? .4 : .55; if (f > 25 && e > low) { e = Math.max(low, e * (f > 40 ? .7 : .85)); q.good = 0; q.need = Math.min(120, q.need * 2); } else if (f < 17.6 && e < 1) { if (++q.good < q.need) return; q.good = 0; e = Math.min(1, e / .85); } else return void (f > 20 && (q.good = 0));
     this.ease = e; q.skip = true; this.resize();
   }
-  loop(t) { const dt = clamp((t - this.lastF) / 1000, 0, .1); this.pace(t - this.lastF); this.lastF = t; if (this.phase === 'play' || this.mode === 'backdrop' || this.net) this.update(dt * (this.mode === 'yard' && !this.net ? this.rate : 1)); if (!document.hidden) this.draw(dt); }
+  loop(t) { const dt = clamp((t - this.lastF) / 1000, 0, .1); this.pace(t - this.lastF); this.lastF = t; if (this.phase === 'play' || this.mode === 'backdrop' || this.net) { this.cine.scale(dt); this.update(dt * this.cine.k); } if (!document.hidden) this.draw(dt); }
   torches() { // two real lights for however many torches there are: yours first, then the nearest
     const on = []; for (const i of this.items) if (i.def?.torch && i.lit && !i.stowed && i.kind === 'gun' && i.holder) on.push(i); const e = i => (i.holder && i.holder === this.player || i.veh && i.seats.includes(this.player) ? -1 : (i.group || i.obj).position.distanceToSquared(this.cam.position));
     for (const v of this.map.vehicles || []) if (v.lights && v.hp > 0 && this.dark) on.push(v); if (on.length > 1) on.sort((a, b) => e(a) - e(b));
     this.lamps.forEach((l, n) => { const i = on[n]; l.intensity = i ? i.veh ? 420 : 90 : 0; l.distance = i?.veh ? 60 : 24; l.angle = i?.veh ? .5 : .36; if (!i) return; if (i.veh) { const [, y, z] = i.T.lights; i.world(0, y + .05, z - .15, l.position); i.world(0, y - 1.1, z - 12, l.target.position); return; } l.position.set(i.def.lamp.x, i.def.lamp.y, i.def.muzzle.z - .06).applyQuaternion(i.group.quaternion).add(i.group.position); l.target.position.set(0, 0, -5).applyQuaternion(i.group.quaternion).add(l.position); });
   }
-  draw(dt) {
-    this.phys.interpolate(clamp(this.acc / DT, 0, 1)); for (const c of this.chars) c.frame(dt); for (const i of this.items) i.visual(dt); this.torches(); this.motor.frame(dt); this.camera(dt); this.staff.update(dt); this.shots.draw(); const live = this.phase === 'play' || this.mode === 'backdrop' || !!this.net; this.fx.frame(live ? dt : 0); this.map.frame(dt, this.time); if (this.player && live) { this.hud.frame(dt); this.medic.frame(dt); this.feelings(dt); } else this.audio.muffle(1);
+  // real: seconds on your clock. dt: seconds in the game, fewer of them in slow motion
+  draw(real) {
+    const dt = real * this.cine.k; this.phys.interpolate(clamp(this.acc / DT, 0, 1)); for (const c of this.chars) c.frame(dt); for (const i of this.items) i.visual(dt); this.torches(); this.motor.frame(dt); this.camera(dt); this.staff.update(dt); this.shots.draw(); const live = this.phase === 'play' || this.mode === 'backdrop' || !!this.net; this.fx.frame(live ? dt : 0); this.map.frame(dt, this.time); this.xray.frame(live ? real : 0); if (this.player && live) { this.hud.frame(real); this.medic.frame(dt); this.feelings(dt); } else this.audio.muffle(1);
     const c = this.cam; this.audio.listen(c.position, V(1, 0, 0).applyQuaternion(c.quaternion)); this.dome.position.copy(c.position); const f = V(0, 0, -1).applyQuaternion(c.quaternion), s = .05; const tx = Math.round((c.position.x + f.x * 12) / s) * s, tz = Math.round((c.position.z + f.z * 12) / s) * s; this.sun.target.position.set(tx, 0, tz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 60);
-    this.fx.points.material.uniforms.h.value = this.post.rt.height / (2 * Math.tan(c.fov * Math.PI / 360)); this.touch.frame(dt); this.optics.frame(dt); this.heavens.frame(live ? dt : 0, c); this.gadgets.draw(live ? dt : 0); this.post.render(this.scene, c);
+    this.fx.points.material.uniforms.h.value = this.post.rt.height / (2 * Math.tan(c.fov * Math.PI / 360)); this.touch.frame(real); this.optics.frame(dt); this.heavens.frame(live ? dt : 0, c); this.gadgets.draw(live ? dt : 0); this.post.render(this.scene, c); this.xray.draw();
   }
 }
 const _q = Q(), _q2 = Q(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _e2 = new THREE.Euler(0, 0, 0, 'YXZ'), _v = V();

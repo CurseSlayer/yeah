@@ -32,8 +32,10 @@ export class Audio {
   }
   sample(name, o, t, rate = 1) {
     const l = this.clips?.[name]; if (!l?.length) return false; let i = Math.floor(Math.random() * l.length); if (l.length > 1 && l[i] === this.prev?.[name]) i = (i + 1) % l.length; (this.prev ||= {})[name] = l[i];
-    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * rand(.96, 1.04); g.gain.value = CLIPS[name][1]; s.connect(g).connect(o); s.start(t, l[i].lead); return true;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * rand(.96, 1.04) * this.speed(); g.gain.value = CLIPS[name][1]; s.connect(g).connect(o); s.start(t, l[i].lead); return true;
   }
+  // Everything drops in pitch while time runs slowly
+  speed() { return clamp(.42 + .58 * Math.sqrt(this.game?.cine?.k ?? 1), .42, 1); }
   // How clearly the listener still hears: 1 is normal, 0 is nearly unconscious
   // A drone's motors: one steady voice for each, moved about instead of played again
   hum(key, gain, rate = 1) {

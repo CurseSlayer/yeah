@@ -32,7 +32,7 @@ export class Phys {
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   }
 
-  tag(collider, meta) { this.meta.set(collider.handle, meta); this.rec?.push(collider); return collider; }
+  tag(collider, meta) { this.meta.set(collider.handle, this.last = meta); this.rec?.push(collider); return collider; }
 
   staticBox(x, y, z, hx, hy, hz, meta, ry = 0, tilt) {
     const d = RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
@@ -46,7 +46,7 @@ export class Phys {
   cast(o, d, max, filter, exclCollider, exclBody, skip) {
     this.ray.origin.x = o.x; this.ray.origin.y = o.y; this.ray.origin.z = o.z;
     this.ray.dir.x = d.x; this.ray.dir.y = d.y; this.ray.dir.z = d.z;
-    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody, skip && (c => { const m = this.meta.get(c.handle); return !m || !(m.char && skip.has(m.char) || m.veh && skip.has(m.veh) || m.item?.holder && skip.has(m.item.holder)); }));
+    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, grp(0xffff, filter), exclCollider, exclBody, skip && (c => { const m = this.meta.get(c.handle); return !m || !(skip.has(m) || m.char && skip.has(m.char) || m.veh && skip.has(m.veh) || m.item?.holder && skip.has(m.item.holder)); }));
     if (this.away.size && filter & CHARS) { const f = this.castAway(o, d, h ? h.timeOfImpact : max, filter, skip); if (f) return f; }
     if (!h) return null;
     return { t: h.timeOfImpact, collider: h.collider, meta: this.meta.get(h.collider.handle) || {}, n: V(h.normal.x, h.normal.y, h.normal.z) };
@@ -56,7 +56,7 @@ export class Phys {
   castAway(o, d, max, filter, skip) {
     let best = null; for (const c of this.away) {
       if (!(filter & c.bit) || skip?.has(c)) continue; const p = c.parts.pelvis.p, x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < -1.3 || t > max + 1.3 || x * x + y * y + z * z - t * t > 1.7) continue;
-      for (const q of c.list) { if (!q.attached) continue; const s = q.solid ||= { shape: q.col.shape, p: V().copy(q.col.translationWrtParent() || { x: 0, y: 0, z: 0 }), q: Q().copy(q.col.rotationWrtParent() || { x: 0, y: 0, z: 0, w: 1 }) }; _p.copy(s.p).applyQuaternion(q.q).add(q.p); const h = s.shape.castRayAndGetNormal(this.ray, _p, _sq.copy(q.q).multiply(s.q), max, true); if (h && h.timeOfImpact < max) { max = h.timeOfImpact; best = { t: max, collider: q.col, meta: this.meta.get(q.col.handle), n: V(h.normal.x, h.normal.y, h.normal.z) }; } }
+      for (const q of c.list) for (let col = q.col; col; col = col === q.neck ? null : q.neck) { if (!q.attached || skip?.has(this.meta.get(col.handle))) continue; const s = col.solid ||= { shape: col.shape, p: V().copy(col.translationWrtParent() || { x: 0, y: 0, z: 0 }), q: Q().copy(col.rotationWrtParent() || { x: 0, y: 0, z: 0, w: 1 }) }; _p.copy(s.p).applyQuaternion(q.q).add(q.p); const h = s.shape.castRayAndGetNormal(this.ray, _p, _sq.copy(q.q).multiply(s.q), max, true); if (h && h.timeOfImpact < max) { max = h.timeOfImpact; best = { t: max, collider: col, meta: this.meta.get(col.handle), n: V(h.normal.x, h.normal.y, h.normal.z) }; } }
     } return best;
   }
 

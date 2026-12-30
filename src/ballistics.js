@@ -78,16 +78,43 @@ const STUFF = { wood: { rho: 550, Cd: .3, Y: 40e6 }, concrete: { rho: 2300, Cd: 
 export function bore(surf, r, v, L) { const S = STUFF[surf] || STUFF.concrete, A = r.A * (S.flat ? r.mush ** 2 * 1.25 : 1), a = .5 * S.rho * S.Cd * A, b = S.Y * A, q = (v * v + b / a) * Math.exp(-2 * a * L / r.m) - b / a; return q > 0 ? Math.sqrt(q) : 0; }
 // The joules it takes to come out of the far side still flying
 export function thru(surf, r, L) { const S = STUFF[surf] || STUFF.concrete, A = r.A * (S.flat ? r.mush ** 2 * 1.25 : 1), a = .5 * S.rho * S.Cd * A, b = S.Y * A; return .5 * r.m * ((4900 + b / a) * Math.exp(2 * a * L / r.m) - b / a); }
+// What it looks like afterwards, in metres. bore: the hole itself. face: how wide the surface has come away round it, which goes with
+// the cube root of the energy in anything brittle. far: the same where it came out, or nothing
+const FACE = { concrete: .0047, brick: .0058, dirt: .0075, glass: .012 };
+export function pit(surf, r, v0, v, L) {
+  const J = joules(r, v0), d = r.d / 1000, c = FACE[surf]; if (c) { const face = Math.max(d * 2.2, c * Math.cbrt(J)); return { bore: d * r.mush, face, far: v ? Math.min(face * 1.75, d * 2 + L * 1.5) : 0 }; }
+  if (surf === 'wood') return { bore: d * .95, face: d * 1.7, far: v ? d * 2.4 + Math.min(.05, L * .35) + .0004 * Math.sqrt(joules(r, v)) : 0 };
+  if (surf === 'metal') return { bore: d * 1.05, face: v ? d * 1.9 : d * (.9 + .035 * Math.cbrt(J)), far: v ? d * 2.3 : 0 }; return { bore: d * .6, face: d * 1.3, far: v ? d * 1.6 : 0 };
+}
 export const deep = (surf, r, v) => { const S = STUFF[surf] || STUFF.concrete, A = r.A * (S.flat ? r.mush ** 2 * 1.25 : 1), a = .5 * S.rho * S.Cd * A, b = S.Y * A; return r.m / (2 * a) * Math.log(1 + a * v * v / b); };
 
 // Through a body, a centimetre at a time: narrow at first, then the bullet turns over, breaks or flattens and dumps what it has.
 // bone: metres in at which it meets bone, if it does
 export function flesh(r, v, L, bone = -1) {
-  const v0 = v, h = .01; let x = 0, most = 0, E = joules(r, v), hit = false; const quick = r.yaw > 3 && v > 700 ? 1.35 : 1;
-  while (x < L && v > 0) { const s = Math.min(h, L - x), k = Math.min(1, Math.max(hit ? .75 : 0, (x - r.neck * .6) / (r.neck * .8))), wide = (1 + (r.yaw * quick - 1) * k) * (1 + ((r.open || 1) ** 2 - 1) * Math.min(1, x / .03)), A = r.A * wide; let F = .5 * 1040 * .4 * A * v * v + 3.5e6 * A;
+  const v0 = v, h = .01, cm = []; let x = 0, most = 0, E = joules(r, v), hit = false, w = 1; const quick = r.yaw > 3 && v > 700 ? 1.35 : 1;
+  while (x < L && v > 0) { const s = Math.min(h, L - x), k = Math.min(1, Math.max(hit ? .75 : 0, (x - r.neck * .6) / (r.neck * .8))), wide = (1 + (r.yaw * quick - 1) * k) * (1 + ((r.open || 1) ** 2 - 1) * Math.min(1, x / .03)), A = r.A * wide; w = wide; let F = .5 * 1040 * .4 * A * v * v + 3.5e6 * A; cm.push(Math.min(F * s, E) / s / 100);
     if (bone >= 0 && !hit && x + s >= bone) { hit = true; F += 110e6 * r.A * 1.6; } const e = Math.max(0, E - F * s); most = Math.max(most, (E - e) / s / 100); E = e; v = speedOf(r, E); x += s; }
-  return { v: v > 45 ? v : 0, J: joules(r, v0) - (v > 45 ? E : 0), most, deep: x }; // J: joules left behind. most: at its worst, joules for each centimetre
+  const e = cm[cm.length - 1] || 0; return { v: v > 45 ? v : 0, J: joules(r, v0) - (v > 45 ? E : 0), most, deep: x, cm, e, wide: Math.sqrt(w), broke: hit }; // J: joules left behind. most: at its worst, joules for each centimetre. cm: the same for every centimetre of the way, e: the last of them, wide: how many times its own width the bullet is by then
 }
+// Flesh is thrown aside and springs back. The hollow this makes for a moment holds the joules that went into it, at about ten atmospheres: millimetres across
+export const cavity = e => 1000 * Math.sqrt(400 * Math.max(0, e) / (Math.PI * 1e6));
+// Millimetres across. Going in, skin stretches and closes again a little; coming out, the bullet is broad or sideways, and skin that is
+// stretched further than about four centimetres tears as well
+export const holeIn = r => r.d * .95;
+export const holeOut = (r, W) => r.d * W.wide * 1.1 + Math.max(0, cavity(W.e) - 40) * .28;
+// How fast blood leaves with it, in metres a second, and how much of it there is
+export const spatter = e => ({ v: Math.min(11, 1.6 + cavity(e) / 15), n: Math.round(Math.min(34, 3 + e * .2)) });
+
+// ---- coming apart ----
+// Joules that have to be spent inside one part, in one blow, to take it right off. Next to nothing does: a whole charge of buckshot from
+// arm's length, a 12.7, a charge going off against it. For the neck it has to be in the neck itself
+export const OFF = { neck: 2800, hand: 900, foot: 1250, farm: 1700, shin: 2300, uarm: 2300, thigh: 3800 };
+// How thick each is, in centimetres, for something with an edge
+export const THICK = { neck: 11.5, hand: 4, foot: 6.5, farm: 5.5, shin: 8, uarm: 8.5, thigh: 14 };
+// A skull holds its shape up to about 250 joules let loose inside, and is wide open by 1900
+export const skull = J => Math.min(1, Math.max(0, (J - 250) / 1650));
+// Kilopascals against the skin: what a blast takes off, and what it only breaks
+export const TORN = { limb: 2400, thigh: 5200, head: 8000, broken: 1100 };
 // From joules left in a body to the game's measure of a wound: a pistol round through a chest is about 30, a rifle round 50 to 60
 export const harm = J => 1.04 * Math.max(0, J) ** .57;
 

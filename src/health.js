@@ -6,8 +6,8 @@ import { V, clamp, lerp, rand } from './physics.js';
 import { saturation } from './ballistics.js';
 
 // Upright capsules in each part's own frame (forward is -Z): [id, kind, x, y, z, radius, half height]
-const ORGANS = {
-  head: [['brain', 'organ', 0, .055, .006, .068, .012], ['stem', 'organ', 0, -.035, .022, .014, .022], ['eyeR', 'organ', .032, .008, -.082, .014, 0], ['eyeL', 'organ', -.032, .008, -.082, .014, 0], ['trachea', 'organ', 0, -.11, -.032, .014, .035], ['carotid', 'artery', .034, -.11, -.008, .011, .035], ['carotid', 'artery', -.034, -.11, -.008, .011, .035], ['jugular', 'vein', .046, -.11, -.014, .009, .03], ['jugular', 'vein', -.046, -.11, -.014, .009, .03], ['neck', 'spine', 0, -.105, .032, .018, .045]],
+export const ORGANS = {
+  head: [['brain', 'organ', 0, .055, .006, .068, .012], ['stem', 'organ', 0, -.035, .022, .014, .022], ['eyeR', 'organ', .032, .008, -.082, .014, 0], ['eyeL', 'organ', -.032, .008, -.082, .014, 0], ['trachea', 'organ', 0, -.127, -.032, .014, .052], ['carotid', 'artery', .034, -.125, -.008, .011, .05], ['carotid', 'artery', -.034, -.125, -.008, .011, .05], ['jugular', 'vein', .046, -.125, -.014, .009, .045], ['jugular', 'vein', -.046, -.125, -.014, .009, .045], ['neck', 'spine', 0, -.12, .032, .018, .06]],
   chest: [['heart', 'organ', -.022, .03, -.03, .042, .012], ['lungR', 'organ', .078, .035, 0, .06, .06], ['lungL', 'organ', -.085, .04, 0, .054, .055], ['diaph', 'sheet', 0, -.075, 0, .12, .009], ['liver', 'organ', .055, -.13, -.015, .056, .01], ['stomach', 'organ', -.05, -.135, -.035, .042, .01], ['spleen', 'organ', -.105, -.12, .03, .028, .012], ['kidneyR', 'organ', .052, -.165, .052, .024, .018], ['kidneyL', 'organ', -.052, -.158, .052, .024, .018], ['aorta', 'artery', -.008, -.06, .032, .013, .13], ['cava', 'vein', .014, -.06, .026, .012, .13], ['subclav', 'artery', .085, .145, -.012, .012, .008], ['subclav', 'artery', -.085, .145, -.012, .012, .008], ['back', 'spine', 0, 0, .072, .017, .19]],
   pelvis: [['guts', 'organ', 0, .045, -.03, .08, .018], ['bladder', 'organ', 0, -.055, -.045, .034, .004], ['iliac', 'artery', .05, -.02, -.01, .011, .05], ['iliac', 'artery', -.05, -.02, -.01, .011, .05], ['back', 'spine', 0, .06, .062, .018, .05]],
 };
@@ -46,9 +46,9 @@ const _s = V(), _d = V();
 // Everything a bullet's path runs through, in the unscaled frame of one body part
 export function pierced(part, from, dir, depth, wide) {
   const out = []; for (const o of ORGANS[part] || []) {
-    if (o[1] === 'sheet') { const y0 = from.y - dir.y * .02, y1 = from.y + dir.y * depth, t = (o[3] - from.y) / (dir.y || 1e-6); if ((y0 - o[3]) * (y1 - o[3]) < 0 && Math.hypot(from.x + dir.x * t, from.z + dir.z * t) < o[5] || Math.min(Math.abs(y0 - o[3]), Math.abs(y1 - o[3])) < o[6]) out.push({ id: o[0], kind: 'organ', graze: .3 }); continue; }
-    let best = 9; for (let i = 0; i <= 24; i++) { _s.copy(from).addScaledVector(dir, -.02 + depth * i / 24); _d.set(_s.x - o[2], _s.y - clamp(_s.y, o[3] - o[6], o[3] + o[6]), _s.z - o[4]); best = Math.min(best, _d.length()); }
-    if (best < o[5] + wide) out.push({ id: o[0], kind: o[1], graze: clamp((best - o[5] * .55) / (o[5] * .45 + wide), 0, 1) });
+    if (o[1] === 'sheet') { const y0 = from.y - dir.y * .02, y1 = from.y + dir.y * depth, t = (o[3] - from.y) / (dir.y || 1e-6); if ((y0 - o[3]) * (y1 - o[3]) < 0 && Math.hypot(from.x + dir.x * t, from.z + dir.z * t) < o[5] || Math.min(Math.abs(y0 - o[3]), Math.abs(y1 - o[3])) < o[6]) out.push({ id: o[0], kind: 'organ', graze: .3, t: clamp(t / depth, 0, 1), n: ORGANS[part].indexOf(o) }); continue; }
+    let best = 9, bt = 0; for (let i = 0; i <= 24; i++) { _s.copy(from).addScaledVector(dir, -.02 + depth * i / 24); _d.set(_s.x - o[2], _s.y - clamp(_s.y, o[3] - o[6], o[3] + o[6]), _s.z - o[4]); const l = _d.length(); if (l < best) { best = l; bt = i / 24; } }
+    if (best < o[5] + wide) out.push({ id: o[0], kind: o[1], graze: clamp((best - o[5] * .55) / (o[5] * .45 + wide), 0, 1), t: bt, n: ORGANS[part].indexOf(o) }); // t: how far along, n: which one
   } return out;
 }
 
@@ -68,7 +68,7 @@ export class Health {
     const c = this.c, o = this.organs, hits = pierced(part, from, dir, depth, .002 + dmg * .00008 + Math.min(.022, most * .00013)), k = clamp(dmg / 46, .15, 2.4); let jet = 0;
     this.adren = Math.min(1, this.adren + .3 + dmg * .004); this.pain = Math.min(2, this.pain + .08 + dmg * (limbOf(part) ? .006 : .0105)); if (part === 'chest') this.rib(dmg / 90);
     for (const h of hits) {
-      const f = k * (1 - h.graze * .6);
+      const f = k * (1 - h.graze * .6); h.hurt = clamp(f * (h.kind === 'organ' ? h.id === 'brain' ? 1.7 : FRAIL[h.id] || .6 : 1), 0, 1);
       if (h.kind === 'artery' || h.kind === 'vein') { if (Math.random() > h.graze * .6) { if (h.id === 'aorta' || h.id === 'cava') this.inner += FLOW[h.id] * f; else jet = Math.max(jet, FLOW[h.id] * clamp(f + .35, .5, 1.1)); } }
       else if (h.kind === 'bone') { if (dmg > 15 && Math.random() < f * 1.8) c.snap(limbOf(part)); else this.pain += .12; }
       else if (h.kind === 'spine') { if (Math.random() < f * 1.15) this.cord(h.id === 'neck' ? 2 : 1); }

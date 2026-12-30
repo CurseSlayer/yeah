@@ -9,7 +9,7 @@ import { SLOTS, options } from './attach.js';
 import { farStep, farHold, farArm, farLoad, farFrame, wake } from './distant.js';
 import { puppetStep } from './puppet.js';
 import { Health, MED, MED_KEYS, limbOf, pierced } from './health.js';
-import { ROUNDS, joules, flesh, harm, layers } from './ballistics.js';
+import { ROUNDS, joules, flesh, harm, layers, cavity, holeIn, holeOut, spatter, skull, OFF, THICK } from './ballistics.js';
 import { VESTS, HELMS, vestKit, helmKit, visor } from './armor.js';
 import { Face } from './face.js';
 import { skin, dent, bruise, scorch, tear, squash, blow, crush } from './wounds.js';
@@ -95,6 +95,8 @@ export class Character {
       const p = { name, body, mass, zone: ZONE(name), p: V(), q: Q(), v: V(), w: V(), vs: V(), weak: 0, attached: true, rest: V(...c), kids: [], lim, jt, maxDw: mass < 3 ? 9 : 6, hold: Q(), I: mass * (sh[0] === 'box' ? (sh[2] ** 2 + Math.max(sh[1], sh[3]) ** 2) / 3 : (sh[1] + sh[2]) ** 2 / 3) };
       if (jt === 'ball') p.range = LIMIT[name.replace(/[RL]$/, '')];
       p.col = phys.tag(phys.world.createCollider(cd.setMass(mass).setFriction(.7).setRestitution(.05), body), { kind: 'limb', surf: 'flesh', char: this, part: name, body });
+      // Between the jaw and the collar there is a neck. Nothing bumps into it, but a round finds it
+      if (name === 'head') p.neck = phys.tag(phys.world.createCollider(RAPIER.ColliderDesc.capsule(.022 * K, .05 * K).setTranslation(0, -.15 * K, .012 * K).setDensity(0).setSensor(true).setActiveCollisionTypes(0), body), phys.meta.get(p.col.handle));
       if (parent) {
         const pp = this.parts[parent]; p.parent = pp; pp.kids.push(p);
         const j = V(...jp); p.a1 = j.clone().sub(pp.rest); p.a2 = j.clone().sub(p.rest);
@@ -126,7 +128,7 @@ export class Character {
     for (const p of this.list) {
       if (!p.attached) continue;
       const f = up && LEGPART.test(p.name) && !this.crawling ? base & ~STATIC : this.selfHit ? base | bit : base; // once down, arms and legs rest on the body instead of sinking through it
-      p.col.setCollisionGroups(grp(bit, f)); p.col.setFriction(up ? .25 : .85);
+      p.col.setCollisionGroups(grp(bit, f)); p.neck?.setCollisionGroups(grp(bit, f)); p.col.setFriction(up ? .25 : .85);
     }
     this.hull.setCollisionGroups(up ? grp(HULL, STATIC | PROP | HULL) : 0);
     this.groupsUp = up;
@@ -901,8 +903,8 @@ export class Character {
   hit(part, at, dir, dmg, info) { if (this.far) this.real();
     const kind = info.quiet ? 4 : info.chop ? 2 : info.blade ? 1 : 0, pen = info.pen ?? (info.chop ? 2 : info.blade ? 1.3 : .9);
     if (!info.quiet) this.game.net?.hit(this, part, at, dir, dmg, info.owner, kind, pen, info.round, info.v);
-    if (this.remote) return this.hitLook(part, at, dir, dmg, info.owner, kind, pen, info.round, info.v, info.tell);
-    const p = this.parts[part], z = p.zone, fx = this.game.fx, wasUp = this.state === 'up', [local, ld] = this.into(p, at, dir), S = this.shot(p, local, ld, at, dir, dmg, kind, pen, info.round, info.v, !this.immortal, info.tell), g = S.g; let d = S.d; dmg = S.raw;
+    if (this.remote) return this.hitLook(part, at, dir, dmg, info.owner, kind, pen, info.round, info.v, info);
+    const p = this.parts[part], z = p.zone, fx = this.game.fx, wasUp = this.state === 'up', [local, ld] = this.into(p, at, dir), S = this.shot(p, local, ld, at, dir, dmg, kind, pen, info.round, info.v, !this.immortal, info), g = S.g; let d = S.d; dmg = S.raw;
     // A bullet carries little push. What drops people is what it breaks
     p.body.applyImpulseAtPoint(V().copy(dir).multiplyScalar(Math.min(p.mass * 2.4, S.push)), at, true);
     p.weak = 1; if (p.parent) p.parent.weak = Math.max(p.parent.weak, .6); for (const k of p.kids) k.weak = Math.max(k.weak, .7);
@@ -912,34 +914,39 @@ export class Character {
         const Jb = g.spent * (g.slot === 'helm' ? .06 : g.mm ? .035 : .12), b = .6 * Jb ** .57; this.dmgBy = info.owner || this.dmgBy; if (this.alive) { this.hurt(z, b, info.owner); if (g.slot === 'helm') this.body.knock(.08 + Jb / 130); else this.body.thump(Jb, g.x); this.body.pain = Math.min(2, this.body.pain + .05 + b * .014); } this.say(`${g.a.name} stopped it: ${this.hitsLeft(g.slot)}`);
       } if (g.slot === 'helm' && this.helm.hp <= 0) this.shed('helm', V().copy(dir).multiplyScalar(2.4).add({ x: 0, y: 2.2, z: 0 })); if (g.stop) { this.game.onHit?.(this, info.owner); return 'stop'; }
     }
-    fx.blood(at, V().copy(dir).negate(), 5 + d * .12, 2.2);
-    this.stain(p, at, .055 + d * .0009); this.wreck(part, local, ld, d, kind, at, dir, S.out);
+    if (!S.in) fx.blood(at, V().copy(dir).negate(), S.W ? 3 + cavity(S.W.cm[0]) * .05 : 5 + d * .12, S.W ? 1.5 : 2.2);
+    this.stain(p, at, .05 + d * .0006); this.wreck(part, local, ld, d, kind, at, dir, S);
     if (p.attached) {
       this.dmgBy = info.owner || this.dmgBy; this.dmgAt = this.game.time; const flat = V(local.x / p.sc.x * 1.05, local.y / p.sc.y, local.z / p.sc.z * 1.05);
-      const deep = (info.blade ? .16 : S.deep) / (this.len * girth(part, this.fat)), got = this.alive && !this.immortal ? this.body.strike(part, flat.addScaledVector(ld, info.quiet && !info.round ? -.1 : 0), ld, d, deep, S.most) : { jet: 0 };
+      const deep = (info.blade ? .16 : S.deep) / (this.len * girth(part, this.fat)), got = this.alive && !this.immortal ? this.body.strike(part, flat.addScaledVector(ld, info.quiet && !info.round ? -.1 : 0), ld, d, deep, S.most) : { jet: 0 }; if (info.tell) info.tell.hits = got.hits || this.inWay(part, local, ld, d, deep, S.most);
       let w = this.wounds.find(w => !w.done && w.part === part && w.p.distanceTo(local) < .12); if (!w) this.wounds.push(w = { part, p: local, rate: 0, n: ld.negate() });
       w.rate += d * .0062 * (info.blade ? 2 : 1) + got.jet; if (got.jet) { w.art = true; w.packed = false; this.say('An artery is open'); if (this.isPlayer) this.game.hud.toast('An artery is open', 3); }
-      this.squirt(w, d, info); this.clutch(w, d); if (!this.alive) { this.partWith(part, local, dir, d, info); return S.out; } this.hurtFlesh(z, d * (limbs.has(z) ? .55 : z === 'gut' ? .8 : .85), info.owner); this.game.onHit?.(this, info.owner, z);
-      this.partWith(part, local, dir, d, info);
+      this.squirt(w, d, info); this.clutch(w, d); if (!this.alive) { this.partWith(part, local, dir, d, info, S); return S.out; } this.hurtFlesh(z, d * (limbs.has(z) ? .55 : z === 'gut' ? .8 : .85), info.owner); this.game.onHit?.(this, info.owner, z);
+      this.partWith(part, local, dir, d, info, S);
     } return S.out;
   }
   // One round, one body part: armour first, then flesh and whatever bone it meets. raw: as it arrived, d: what it does inside,
   // out: how fast it leaves, in metres a second, or nothing if it stays in
-  shot(p, l, ld, at, dir, dmg, kind, pen, round, v, spend, tell) {
-    const known = ROUNDS[round], part = p.name, o = { raw: dmg, d: dmg, out: 0, push: dmg * .12 + 1, deep: .1 + dmg * .0065, most: 0, g: null }; let R = known; if (!R && (kind === 0 || kind === 4)) [R, v] = kind ? [ROUNDS.frag, 700] : pen <= 1.1 ? [ROUNDS.p9, 330] : pen <= 1.6 ? [ROUNDS.p44, 430] : pen <= 2.95 ? [ROUNDS.r556, 800] : pen <= 3.75 ? [ROUNDS.r762h, 860] : [ROUNDS.r127, 850];
-    const g = o.g = p.attached && this.guard(part, l, ld, R, v, pen, spend) || null, L = known ? this.chord(p, at, dir) : .2, soft = known?.key === 'shot' ? .8 : 1; if (known) { o.raw = harm(joules(R, v) * .8) * soft; o.push = Math.min(14, R.m * v * 1.15 + 1.4); } if (tell) Object.assign(tell, { g, L }); if (g?.stop) return o; const v1 = g && R ? g.v : v;
-    if (!known) { if (g && R) o.d *= v1 / v; o.out = !kind && o.d > (/chest|pelvis|head/.test(part) ? 40 : 20) ? v1 * .7 : 0; return o; }
-    const s = this.len * girth(part, this.fat), bone = part === 'head' ? .006 : pierced(part, _v3.set(l.x / p.sc.x * 1.05, l.y / p.sc.y, l.z / p.sc.z * 1.05), ld, L / s, .004).some(h => h.kind === 'bone' && h.graze < .7) ? L * .3 : -1, W = flesh(R, v1, L, bone); Object.assign(o, { d: harm(W.J) * soft, out: W.v, deep: W.deep, most: W.most }); if (tell) Object.assign(tell, { v1, W, bone: bone > 0 && part !== 'head' }); return o;
+  shot(p, l, ld, at, dir, dmg, kind, pen, round, v, spend, info) {
+    const tell = info.tell, known = ROUNDS[round], part = p.name, o = { raw: dmg, d: dmg, out: 0, push: dmg * .12 + 1, deep: .1 + dmg * .0065, most: 0, g: null, J: 0, W: null }; let R = known; if (!R && (kind === 0 || kind === 4)) [R, v] = kind ? [ROUNDS.frag, 700] : pen <= 1.1 ? [ROUNDS.p9, 330] : pen <= 1.6 ? [ROUNDS.p44, 430] : pen <= 2.95 ? [ROUNDS.r556, 800] : pen <= 3.75 ? [ROUNDS.r762h, 860] : [ROUNDS.r127, 850];
+    const g = o.g = p.attached && this.guard(part, l, ld, R, v, pen, spend) || null, L = known ? this.chord(p, at, dir) : .2, soft = known?.key === 'shot' ? .8 : 1; if (known) { o.raw = harm(joules(R, v) * .8) * soft; o.push = Math.min(14, R.m * v * 1.15 + 1.4); } o.R = R; info.L = o.L = L; if (known) { o.in = this.inside(at, p); o.on = this.inside(_v3.copy(at).addScaledVector(dir, L + .006), p); } if (tell) Object.assign(tell, { g, L, inner: o.in }); if (g?.stop) return o; const v1 = g && R ? g.v : v;
+    if (!known) { if (g && R) o.d *= v1 / v; o.out = !kind && o.d > (/chest|pelvis|head/.test(part) ? 40 : 20) ? v1 * .7 : 0; o.J = kind === 0 || kind === 4 ? (o.d / 1.04) ** (1 / .57) : 0; return o; }
+    const s = this.len * girth(part, this.fat), bone = part === 'head' ? .006 : pierced(part, _v3.set(l.x / p.sc.x * 1.05, l.y / p.sc.y, l.z / p.sc.z * 1.05), ld, L / s, .004).some(h => h.kind === 'bone' && h.graze < .7) ? L * .3 : -1, W = flesh(R, v1, L, bone); Object.assign(o, { d: harm(W.J) * soft, out: W.v, deep: W.deep, most: W.most, J: W.J, W, bone: bone >= 0 && (part === 'head' || W.broke) }); if (tell) Object.assign(tell, { v1, W, bone: bone > 0 && part !== 'head' }); return o;
   }
+  // Is this spot inside some other part as well? Where two meet, a round goes from one to the next without coming out
+  inside(at, not) { if (this.far) return false; for (const q of this.list) if (q !== not && q.attached && q.col.containsPoint(at)) return true; return false; }
+  // What a round passes through, for a body somebody else looks after
+  inWay(part, l, ld, d, deep, most) { const p = this.parts[part]; return pierced(part, V(l.x / p.sc.x * 1.05, l.y / p.sc.y, l.z / p.sc.z * 1.05), ld, deep, .002 + d * .00008 + Math.min(.022, most * .00013)).map(h => (h.hurt = clamp(d / 46 * (1 - h.graze * .6), 0, 1), h)); }
   // How much of this part is in the way
-  chord(p, at, dir) { _r.origin.x = at.x + dir.x * .7; _r.origin.y = at.y + dir.y * .7; _r.origin.z = at.z + dir.z * .7; _r.dir.x = -dir.x; _r.dir.y = -dir.y; _r.dir.z = -dir.z; const t = p.col.castRay(_r, .7, true); return t >= 0 && t < .7 ? clamp(.7 - t, .02, .45) : .12; }
-  // Enough at once, or enough altogether, and the piece comes away: a head goes at the neck, to an axe, a knife that keeps at it, a
-  // close shotgun or one very heavy round
-  partWith(part, l, dir, d, info) {
-    if (part === 'chest' && info.chop && l.y > .13 * this.k && Math.abs(l.x) < .09 * this.k) part = 'head'; else if (part === 'chest' || part === 'pelvis') return; const head = part === 'head', a = this.accum[part] ||= { t: 0, d: 0, all: 0 }; if (this.game.time - a.t > .12) a.d = 0; a.t = this.game.time; a.d += d;
-    const neck = head && l.y < -.03 * this.k, edge = info.chop || info.blade, cut = info.chop ? neck ? 3 : 1.7 : info.blade ? neck ? 1.15 : .55 : neck ? 1.4 : 1; a.all += d * cut * (this.alive ? 1 : 1.3); const lim = { head: 92, hand: 42, foot: 52, farm: 84, shin: 94, uarm: 100, thigh: 125 }[part.replace(/[RL]$/, '')], p = this.parts[part], now = a.d * cut / lim, all = a.all / lim / 2.1;
-    if (now > 1 || all > 1) { if (edge || (p.crush || 0) > .9 && a.broke !== this.game.time || Math.random() < (head ? neck ? .75 : .34 : .5)) { if (this.sever(part, dir, info.owner)) return; } a.broke = this.game.time; return this.smash(p, l, dir, 1, info.owner); }
-    if (!edge && now > .46) this.smash(p, l, dir, .3 + (now - .46) * 1.1, info.owner);
+  chord(p, at, dir) { _r.origin.x = at.x + dir.x * .7; _r.origin.y = at.y + dir.y * .7; _r.origin.z = at.z + dir.z * .7; _r.dir.x = -dir.x; _r.dir.y = -dir.y; _r.dir.z = -dir.z; let t = p.col.castRay(_r, .7, true); if (p.neck) { const n = p.neck.castRay(_r, .7, true); if (n >= 0 && !(t >= 0 && t < n)) t = n; } return t >= 0 && t < .7 ? clamp(.7 - t, .02, .45) : .12; }
+  // Nothing comes off lightly. It has its price in joules, spent in one blow (OFF in ballistics.js), and for a head they must be spent in
+  // the neck. Short of that bone breaks, a skull caves in or bursts, and everything stays on. An axe has to be sent all the way through
+  partWith(part, l, dir, d, info, S) {
+    if (part === 'chest' && info.chop && l.y > .13 * this.k && Math.abs(l.x) < .09 * this.k) part = 'neck'; else if (part === 'chest' || part === 'pelvis' || info.blade && !info.chop) return;
+    const low = part === 'head' && !info.chop ? -.088 : -.03, neck = part === 'neck' || part === 'head' && l.y < low * this.k, head = neck || part === 'head', key = neck ? 'neck' : part.replace(/[RL]$/, ''), p = this.parts[head ? 'head' : part], a = this.accum[key + part.slice(-1)] ||= { t: 0, J: 0, cut: 0 }, by = info.owner;
+    if (info.chop) { if (head && !neck) return this.smash(p, l, dir, (p.crush || 0) + .5, by); a.cut += 4.6 * d / 62; if (a.cut >= THICK[key]) this.sever(p.name, dir, by); else if (!head) this.smash(p, l, dir, a.cut / THICK[key] * .9, by); return; }
+    if (this.game.time - a.t > .12) a.J = 0; a.t = this.game.time; const along = neck ? _v.copy(dir).applyQuaternion(_q.copy(p.q).invert()).y : 0; a.J += S.J * (head || S.bone || !S.W ? 1 : .6) * (1 - along * along); if (neck) { if (a.J >= OFF.neck) this.sever('head', dir, by); return; } if (head) return this.smash(p, l, dir, skull(a.J), by);
+    const k = a.J / OFF[key] / ((p.crush || 0) > .9 && a.broke !== this.game.time ? .5 : 1); if (k >= 1) return this.sever(part, dir, by); if (k > .35) { a.broke = this.game.time; this.smash(p, l, dir, (k - .15) * 1.15, by); }
   }
   // ---- broken in ----
   // What something heavy and blunt does to bone. A first good swing dents a skull, a second one opens it; a boot does the same to
@@ -962,7 +969,7 @@ export class Character {
     const move = o => { for (const t of o.children) if (t.isTear) squash(t.position, b); }; move(p.mesh); crush(geo, b, full ? open ? 1 : .45 : .15); if (!full || !open) bruise(geo, skin(geo, V().copy(spot).addScaledVector(ld, -.3), ld) || spot, ld, r * .7, .8);
     const gear = head ? this.gear.helm || this.gear.hat : p.name === 'chest' ? this.gear.vest : null; if (gear) { move(gear); crush(gear.geometry, head ? { ...b, r: r * 1.12 } : b, 0); if (head) for (const o of gear.children) if (!o.isTear && k > .3) o.visible = false; }
     if (head && this.face) { const s = this.k; this.face.caved({ ...b, p: V(b.p.x / p.sc.x, b.p.y / p.sc.y, b.p.z / p.sc.z), r: r / s * .98, u0: b.u0 / s, red: open }); }
-    if (open && !(core && gear)) { const P = skin(geo, V().copy(spot).addScaledVector(b.d, -.3), b.d); if (P) { const t = tear(head || core ? 'cave' : 'break', V().copy(P).addScaledVector(b.d, r * .04), V().copy(b.d).negate(), r * (head ? .56 : core ? .4 : shaft ? .62 : .55), (p.tears = (p.tears || 0) + 1) * 2.4 + p.name.length); if (head) t.layers.mask = p.mesh.layers.mask; p.mesh.add(t); } }
+    if (open && !(core && gear)) { const P = skin(geo, V().copy(spot).addScaledVector(b.d, -.3), b.d); if (P) { const t = tear(head || core ? 'cave' : 'break', V().copy(P).addScaledVector(b.d, r * .04), V().copy(b.d).negate(), r * (head ? .56 : core ? .4 : shaft ? .62 : .55), (p.tears = (p.tears || 0) + 1) * 2.4 + p.name.length, 1, geo); if (head) t.layers.mask = p.mesh.layers.mask; p.mesh.add(t); } }
     G.audio.at('bone', at, head ? 1 : .8); if (to > .5) G.audio.at('gore', at, .8); G.fx.blood(at, V().copy(dir).negate(), full ? 8 + to * 16 : 5, 2.6); if (open) { G.fx.gibs(at, dir, head ? 6 : 3); this.stain(p, at, .1 + to * .05); if (p.parent) this.stain(p.parent, at, .1); }
   }
   into(p, at, dir) { const inv = Q().copy(p.body.rotation()).invert(); return [V().copy(at).sub(p.body.translation()).applyQuaternion(inv), V().copy(dir).applyQuaternion(inv)]; }
@@ -970,27 +977,28 @@ export class Character {
     const fx = this.game.fx, m = this.gear[g.slot]; (this[g.slot].marks ||= []).push([g.x, g.y, g.z]); if (this[g.slot].marks.length > 12) this[g.slot].marks.shift(); fx.puff(at, dir, 4, '#9a968a'); if (g.mm || g.slot === 'helm') { fx.impact(at, V().copy(dir).negate(), 'metal', dir, false); this.game.audio.at('ping', at, .9); } else this.game.audio.at('thunk', at, .7);
     if (!m || (m.holes = (m.holes || 0) + 1) > 12) return; const P = skin(m.geometry, V().copy(l).addScaledVector(ld, -.3), ld); if (!P) return; scorch(m.geometry, P, ld, .02 + dmg * .00025, stop ? .006 : .012); const t = tear('plate', V().copy(P).addScaledVector(ld, stop ? .003 : .007), V().copy(ld).negate(), .011 + dmg * .0001, m.holes); if (g.slot === 'helm') t.layers.mask = m.layers.mask; m.add(t);
   }
-  // What a hit leaves behind on the body. kind: 0 bullet, 1 blade, 2 axe, 3 blunt, 4 splinters from a blast
-  wreck(part, l, ld, dmg, kind, at, dir, thru) {
-    const G = this.game, full = G.gore > 1, p = this.parts[part], geo = p.mesh.geometry, head = part === 'head', torso = part === 'chest' || part === 'pelvis'; if (!G.gore) return;
-    if (kind === 0 && thru) G.fx.spray(V().copy(at).addScaledVector(dir, .12), dir, 9);
-    if ((p.tears = (p.tears || 0) + 1) > 16) return; const P = skin(geo, V().copy(l).addScaledVector(ld, -.32), ld); if (!P) return;
-    const put = (kind, q, n, size, stretch) => { const t = tear(kind, q, n, size, p.tears * 2.4 + part.length, stretch); if (head) t.layers.mask = p.mesh.layers.mask; p.mesh.add(t); }, round = q => V(q.x, torso ? q.y * .15 : 0, q.z).normalize(), cave = (q, d, r, h, o) => { h *= 1 / (1 + (p.caved || 0) * 22); p.caved = (p.caved || 0) + Math.abs(h); dent(geo, q, d, r, h, o); if (head && this.face) this.face.struck(V(q.x / p.sc.x, q.y / p.sc.y, q.z / p.sc.z), d, r / this.k, h / this.k, true); }, out = V().copy(ld).negate().lerp(round(P), .45).normalize();
+  // What a hit leaves behind on the body, in the sizes the sums give (holeIn, holeOut and cavity in ballistics.js).
+  // kind: 0 bullet, 1 blade, 2 axe, 3 blunt, 4 splinters from a blast
+  wreck(part, l, ld, dmg, kind, at, dir, S = {}) {
+    const G = this.game, full = G.gore > 1, p = this.parts[part], geo = p.mesh.geometry, head = part === 'head', torso = part === 'chest' || part === 'pelvis', { W, R, L } = S; if (!G.gore) return;
+    if (W?.v && !S.on) { const e = V().copy(at).addScaledVector(dir, L + .01), s = spatter(W.e); G.fx.spray(e, dir, s.n, s.v); if (S.bone && full) G.fx.bits(e, dir, 'bone', 2 + Math.min(7, W.e * .05), s.v * .8); } else if (kind === 0 && S.out && !W) G.fx.spray(V().copy(at).addScaledVector(dir, .12), dir, 9, 5);
+    if ((p.tears = (p.tears || 0) + 1) > 18) return; const P = skin(geo, V().copy(l).addScaledVector(ld, -.32), ld); if (!P) return;
+    const put = (kind, q, n, size, stretch) => { const t = tear(kind, q, n, size, p.tears * 2.4 + part.length, stretch, geo); if (head) t.layers.mask = p.mesh.layers.mask; p.mesh.add(t); }, round = q => V(q.x, torso ? q.y * .15 : 0, q.z).normalize(), cave = (q, d, r, h, o) => { h *= 1 / (1 + (p.caved || 0) * 22); p.caved = (p.caved || 0) + Math.abs(h); dent(geo, q, d, r, h, o); if (head && this.face) this.face.struck(V(q.x / p.sc.x, q.y / p.sc.y, q.z / p.sc.z), d, r / this.k, h / this.k, true); }, out = V().copy(ld).negate().lerp(round(P), .45).normalize();
     if (kind === 1 || kind === 2) { const big = kind === 2; if (full) cave(P, ld, big ? .05 : .026, big ? .016 : .005); put('slash', V().copy(P).addScaledVector(ld, big ? .008 : .002), out, big ? .055 : .03); return; }
     if (kind === 3) { cave(P, ld, .05, full ? .008 : .004, { core: [.16, .02, .025], rim: [.11, .03, .05] }); if (full) put('slash', P, out, .034); return; }
-    if (kind === 4) { scorch(geo, P, ld, .03, .003); put('entry', P, out, .008 + dmg * .00012); return; }
-    const r = .0105 + dmg * .00012; if (!full) return put('entry', P, out, r);
-    const wide = (head ? .028 + dmg * .00062 : torso ? .024 + dmg * .0004 : .022 + dmg * .0003), h = head ? .007 + dmg * .00046 : torso ? .006 + dmg * .00022 : .004 + dmg * .00014; cave(P, ld, Math.min(.09, wide), h); const low = q => V().copy(q).addScaledVector(ld, h * .72);
-    put(head && dmg > 55 ? 'crater' : !torso && !head && dmg > 40 ? 'bone' : 'entry', low(P), out, head && dmg > 55 ? r * 1.7 : r);
-    if (!thru) return; const E = skin(geo, V().copy(l).addScaledVector(ld, .4), V().copy(ld).negate()); if (!E || E.distanceTo(P) < .02) return; // out the other side, taking more with it
-    const back = V().copy(ld).negate(), eo = V().copy(ld).lerp(round(E), .45).normalize(), er = Math.min(head ? .07 : .05, r * (head ? 2.5 : 1.9)); if (head) cave(E, back, wide * 1.35, h * 1.5); else cave(E, ld, wide * .9, h * .5); put(head ? 'crater' : 'exit', head ? V().copy(E).addScaledVector(back, h * .8) : E, eo, er); this.stain(p, V().copy(at).addScaledVector(dir, P.distanceTo(E)), .08 + dmg * .0008);
+    const r = Math.max(.0058, holeIn(R || ROUNDS.p9) * .00082); if (kind === 4) { if (S.in) return; scorch(geo, P, ld, .02, .002); put('entry', P, out, r); return; } if (!full) return void (S.in || put('entry', P, out, r));
+    const cav = W ? Math.max(...W.cm.map(cavity)) : 50 + dmg, wide = Math.min(.07, .012 + cav * .00017), h = (head ? .0035 : .003) + cav * .00004; // the whole place swells and tears with the hollow the round threw open
+    if (!S.in) { cave(P, ld, wide, h); put('entry', V().copy(P).addScaledVector(ld, h * .72), out, r); }
+    if (!(W ? W.v : S.out) || S.on) return; const E = skin(geo, V().copy(l).addScaledVector(ld, .4), V().copy(ld).negate()); if (!E || E.distanceTo(P) < .02) return; // out the other side, taking more with it
+    const back = V().copy(ld).negate(), eo = V().copy(ld).lerp(round(E), .45).normalize(), er = clamp((W ? holeOut(R, W) : 22) * .00068, .0075, .07); if (head && er > .012) cave(E, back, er * 2.6, h * 1.5); else cave(E, ld, er * 2.3, h * .5);
+    put(head && er > .012 ? 'crater' : S.bone && !torso && !head ? 'bone' : 'exit', head ? V().copy(E).addScaledVector(er > .012 ? back : ld, h * (er > .012 ? .8 : .45)) : V().copy(E).addScaledVector(ld, h * .45), eo, er); this.stain(p, V().copy(at).addScaledVector(dir, P.distanceTo(E)), .05 + er * 2.6);
   }
   hurtFlesh(z, d, by) { const B = this.body, p = B.pain, k = B.conc; this.hurt(z, d, by); B.pain = Math.max(p, B.pain - d * .009); B.conc = Math.max(k, Math.min(1, k + (z === 'head' ? d * .012 : 0))); }
   // The visible half of a hit, for a body somebody else is running
-  hitLook(part, at, dir, dmg, by, kind = 0, pen = 1, round, v, tell) {
-    const p = this.parts[part], fx = this.game.fx, [local, ld] = this.into(p, at, dir), S = this.shot(p, local, ld, at, dir, dmg, kind, pen, round, v, false, tell), g = S.g; dmg = S.d; if (this.face) this.face.wince = Math.min(1, .5 + dmg * .012); this.game.onHit?.(this, by);
+  hitLook(part, at, dir, dmg, by, kind = 0, pen = 1, round, v, info = {}) {
+    const p = this.parts[part], fx = this.game.fx, [local, ld] = this.into(p, at, dir), S = this.shot(p, local, ld, at, dir, dmg, kind, pen, round, v, false, info), g = S.g; dmg = S.d; if (info.tell && !g?.stop) info.tell.hits = this.inWay(part, local, ld, dmg, S.deep / (this.len * girth(part, this.fat)), S.most); if (this.face) this.face.wince = Math.min(1, .5 + dmg * .012); this.game.onHit?.(this, by);
     if (g) { this.armorLook(g, local, ld, at, dir, dmg, g.stop); if (g.stop) return 'stop'; }
-    fx.blood(at, V().copy(dir).negate(), 5 + dmg * .12, 2.2); this.stain(p, at, .055 + dmg * .0009); this.wreck(part, local, ld, dmg, kind, at, dir, S.out);
+    if (!S.in) fx.blood(at, V().copy(dir).negate(), S.W ? 3 + cavity(S.W.cm[0]) * .05 : 5 + dmg * .12, S.W ? 1.5 : 2.2); this.stain(p, at, .05 + dmg * .0006); this.wreck(part, local, ld, dmg, kind, at, dir, S);
     if (p.attached && !this.wounds.some(w => w.part === part && w.p.distanceTo(local) < .12)) { const w = { part, p: local, rate: dmg * .008, n: ld.negate() }; this.wounds.push(w); this.squirt(w, dmg, { blade: kind === 1 }); } return S.out;
   }
   // Fists leave bruises and black eyes, a steel pipe leaves a dent
@@ -1015,7 +1023,7 @@ export class Character {
   }
   severLook(p, dir) {
     const part = p.name;
-    const off = q => { q.attached = false; q.col.setCollisionGroups(grp(SMALL, 0xffff & ~HULL)); q.col.setFriction(.9); q.kids.forEach(k => k.attached && off(k)); }; off(p);
+    const off = q => { q.attached = false; q.col.setCollisionGroups(grp(SMALL, 0xffff & ~HULL)); q.neck?.setCollisionGroups(grp(SMALL, 0xffff & ~HULL)); q.col.setFriction(.9); q.kids.forEach(k => k.attached && off(k)); }; off(p);
     for (const s of ['R', 'L']) if (!this.parts['hand' + s].attached) this.drop(s);
     const at = this.at(p.parent.name, p.a1.x, p.a1.y, p.a1.z);
     this.wounds.push({ part: p.parent.name, p: p.a1.clone(), rate: part === 'head' ? 9 : /hand|foot/.test(part) ? 1.6 : 4.6, n: V().copy(p.a1).normalize(), jet: true, art: true }); this.wounds = this.wounds.filter(w => this.parts[w.part].attached);

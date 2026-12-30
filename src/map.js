@@ -98,7 +98,7 @@ export class GameMap {
   wall(axis, c, a, b, ops = [], outer = 0) {
     const T = .22, H = this.H || B.h, ext = outer ? T / 2 : 0, seg = (u0, u1, y0, y1) => {
       if (u1 - u0 < .01 || y1 - y0 < .01) return; const mid = (u0 + u1) / 2, len = u1 - u0, x = axis === 'x' ? mid : c, z = axis === 'x' ? c : mid, w = axis === 'x' ? len : T, d = axis === 'x' ? T : len;
-      if (outer) { const o = outer * T / 4; for (const [m, s] of [[this.skin || 'brick', o], [this.inner || 'plaster', -o]]) this.box(m, axis === 'x' ? x : x + s, y0, axis === 'x' ? z + s : z, axis === 'x' ? w : T / 2, y1 - y0, axis === 'x' ? T / 2 : d, { ghost: true }); this.box(null, x, y0, z, w, y1 - y0, d); } else this.box('plaster', x, y0, z, w, y1 - y0, d);
+      if (outer) { const o = outer * T / 4; for (const [m, s] of [[this.skin || 'brick', o], [this.inner || 'plaster', -o]]) this.box(m, axis === 'x' ? x : x + s, y0, axis === 'x' ? z + s : z, axis === 'x' ? w : T / 2, y1 - y0, axis === 'x' ? T / 2 : d, { ghost: true }); this.box(null, x, y0, z, w, y1 - y0, d, { surf: 'brick' }); } else this.box('plaster', x, y0, z, w, y1 - y0, d);
     };
     let u = a - ext;
     for (const o of ops.sort((p, q) => p.at - q.at)) {
@@ -121,9 +121,14 @@ export class GameMap {
   }
   window(axis, x, y, z, w, h) {
     const n = axis === 'x' ? V(0, 0, 1) : V(1, 0, 0), m = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? w : .012, h, axis === 'x' ? .012 : w), this.M.glass); m.position.set(x, y, z); this.scene.add(m);
-    const g = { broken: false, id: this.glasses.length }, col = this.phys.staticBox(x, y, z, axis === 'x' ? w / 2 : .02, h / 2, axis === 'x' ? .02 : w / 2, { kind: 'glass', surf: 'glass', break: (p, d) => { if (g.broken) return; g.broken = true; this.game.net?.glass(g.id, p, d); m.visible = false; col.setEnabled(false); const s = Math.sign(d.dot(n)) || 1; this.game.fx.glass(V(x, y, z), n.clone().multiplyScalar(s), w, h); this.game.audio.at('glass', p, 1); } });
-    g.reset = () => { g.broken = false; m.visible = true; col.setEnabled(true); }; g.smash = (p, d) => col && this.phys.meta.get(col.handle).break(p || V(x, y, z), d || n); this.glasses.push(g);
+    const g = { broken: false, id: this.glasses.length }, col = this.phys.staticBox(x, y, z, axis === 'x' ? w / 2 : .02, h / 2, axis === 'x' ? .02 : w / 2, { kind: 'glass', surf: 'glass', host: m, crack: (p, d, J, ghost) => this.star(g, m, n, col, p, d, J, ghost), break: (p, d) => { if (g.broken) return; g.broken = true; this.game.fx.holes.drop(m); this.game.net?.glass(g.id, p, d); m.visible = false; col.setEnabled(false); const s = Math.sign(d.dot(n)) || 1; this.game.fx.glass(V(x, y, z), n.clone().multiplyScalar(s), w, h); this.game.audio.at('glass', p, 1); } });
+    g.reset = () => { g.broken = false; g.hits = 0; m.visible = true; col.setEnabled(true); }; g.smash = (p, d) => col && this.phys.meta.get(col.handle).break(p || V(x, y, z), d || n); this.glasses.push(g);
     this.kit.box(axis === 'x' ? .04 : .05, h, axis === 'x' ? .05 : .04, '#59605b', x, y, z); this.solids.push({ x, z, y0: y - h / 2, y1: y + h / 2, hx: axis === 'x' ? w / 2 : .1, hz: axis === 'x' ? .1 : w / 2, ry: 0 });
+  }
+  // The first round through a pane usually leaves a hole with cracks running from it. The next one, or a big one, brings it down
+  star(g, m, n, col, p, d, J, ghost) {
+    if (g.broken) return; if (!ghost) { g.hits = (g.hits || 0) + (J > 2600 ? 1 : J > 400 ? .5 : .3); if (g.hits >= 1) return this.phys.meta.get(col.handle).break(p, d); }
+    const H = this.game.fx.holes, w = clamp(.13 + Math.cbrt(J) * .012, .15, .42), at = V().copy(p); at.addScaledVector(n, m.position.clone().sub(at).dot(n)); for (const s of [-1, 1]) H.put(at.clone().addScaledVector(n, s * .007), n.clone().multiplyScalar(s), 14, w, '#eef6f4', 0, { host: m }); this.game.fx.bits(p, d, 'glass', 5, 2); this.game.audio.at('crack', p, .7);
   }
   prop(type, x, y, z, ry = 0) {
     const { k, cs, mass, surf, small } = propShape(type);
@@ -210,7 +215,9 @@ export class GameMap {
     k.ycyl(1.5, 24, '#8d5744', 40, 12, -34, 1.05, 18); for (const y of [20, 22.4]) k.ycyl(1.2, .9, '#ddd8ca', 40, y, -34, 1.15, 18);
     new Vehicle(this, 'saloon', -2, 21.2, 1.45); new Vehicle(this, 'jeep', -20.5, 26.5, -1.3); this.car(11.2, 24.6, .12, '#4d6b52'); this.car(-28.6, 9, .05, '#7b2a22');
     // Railings round the court
-    for (const [x0, z0, x1, z1] of [[27.6, 6.4, 27.6, 27.6], [12.6, 28, 27.6, 28]]) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / .22), a = x0 === x1; for (let i = 0; i <= n; i++) k.box(.025, 2.2, .025, '#1d2422', x0 + (x1 - x0) * i / n, 1.1, z0 + (z1 - z0) * i / n); for (const y of [.25, 1.1, 2.1]) k.box(a ? .04 : L, .05, a ? L : .04, '#1d2422', (x0 + x1) / 2, y, (z0 + z1) / 2); this.solid((x0 + x1) / 2, 0, (z0 + z1) / 2, a ? .08 : L, 2.2, a ? L : .08); }
+    for (const [x0, z0, x1, z1] of [[27.6, 6.4, 27.6, 27.6], [12.6, 28, 27.6, 28]]) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / .22), a = x0 === x1; for (let i = 0; i <= n; i++) k.box(.025, 2.2, .025, '#1d2422', x0 + (x1 - x0) * i / n, 1.1, z0 + (z1 - z0) * i / n); for (const y of [.25, 1.1, 2.1]) k.box(a ? .04 : L, .05, a ? L : .04, '#1d2422', (x0 + x1) / 2, y, (z0 + z1) / 2); this.solid((x0 + x1) / 2, 0, (z0 + z1) / 2, a ? .08 : L, 2.2, a ? L : .08); const S = L / n, c = a ? x0 : z0, u0 = a ? z0 : x0, m = this.phys.last;
+      // For people and balls a fence is a wall. A bullet only meets it where there is a bar or a rail
+      m.mm = 1.5; m.slim = .024; m.bars = (p, d) => { const t = (c - (a ? p.x : p.z)) / ((a ? d.x : d.z) || 1e-6), u = (a ? p.z + d.z * t : p.x + d.x * t), y = p.y + d.y * t, b = u0 + Math.round((u - u0) / S) * S, r = [.25, 1.1, 2.1].find(r => Math.abs(y - r) < .029), at = Math.abs(u - b) < .0165 ? [b, y] : r ? [u, r] : null; return at && (s => V(a ? c + s : at[0], at[1], a ? at[0] : c + s))((a ? p.x > c : p.z > c) ? .0128 : -.0128); }; }
     // Lamp posts
     for (const [x, z] of [[-14, 27], [9, 27.5], [-28, -2]]) { k.ycyl(.07, 6, '#6c6f6c', x, 3, z, .05).box(.9, .07, .07, '#6c6f6c', x + .4, 6, z).box(.4, .09, .2, '#d9d4b8', x + .8, 5.95, z); this.solid(x, 0, z, .16, 6, .16); }
   }

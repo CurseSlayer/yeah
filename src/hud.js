@@ -17,10 +17,10 @@ export class HUD {
   readout(o) {
     const { R, g, W, wall: w, shot: s } = o, N = v => Math.round(v).toLocaleString('en'), J = v => N(.5 * R.m * v * v), many = (o.gun.pellets || 1) > 1; s.walls ||= []; s.lines ||= []; const put = (k, t) => { const l = s.lines.find(l => l[0] === k); if (l && k) l[1] = t; else s.lines.push([k, t]); }; if (W) { s.n++; s.J += W.J; }
     s.head ||= `${R.name}, ${o.dist.toFixed(o.dist < 10 ? 1 : 0)} m: ${Math.round(o.v)} m/s, ${J(o.v)} J`;
-    if (w) { if (s.walls.length >= (many ? 1 : 3)) return; const t = (w.skip !== undefined ? `${w.what}: skipped off at ${w.skip}°, ${J(w.v)} J left` : `${w.what}: ${w.need ? `needs ${N(w.need)} J, ` : ''}${w.v ? `went through, ${J(w.v)} J left` : `stopped it${w.dug > .005 ? ` ${(w.dug * 100).toFixed(w.dug < .1 ? 1 : 0)} cm in` : ''}`}`); s.walls.push(t); put(0, t); }
+    if (w) { if (s.walls.length >= (many ? 1 : 3)) return; const t = (w.skip !== undefined ? `${w.what}: skipped off at ${w.skip}°, ${J(w.v)} J left` : `${w.what}: ${w.need ? `needs ${w.need > 3e4 ? 'more than any rifle has' : N(w.need) + ' J'}, ` : ''}${w.v ? `went through, ${J(w.v)} J left` : `stopped it${w.dug > .005 ? ` ${(w.dug * 100).toFixed(w.dug < .1 ? 1 : 0)} cm in` : ''}`}`); s.walls.push(t); put(0, t); }
     else {
-      if (g && !(many && s.arm)) put('arm' + (many ? '' : o.who.idx), s.arm = `${g.a.name}${g.glass ? ' visor' : g.mm && g.a.mm ? `, ${g.mm} mm of steel's worth` : g.a.mm ? ', beside the plate' : ', woven'}${g.deg > 20 ? `, struck at ${g.deg}°` : ''}: needs ${N(g.need)} J, ${g.stop ? 'held' : `beaten, ${J(g.v)} J left`}`);
-      if (W) put('body' + (many ? '' : o.who.idx), many ? `${s.n} pellet${s.n > 1 ? 's' : ''} in, ${N(s.J)} J left inside` : `${PART[o.part.replace(/[RL]$/, '')]}: ${N(W.J)} J left inside${o.bone ? ', bone hit' : ''}, ${W.v ? `out at ${Math.round(W.v)} m/s` : 'stayed in'}`);
+      if (g && !(many && s.arm)) put('arm' + (many ? '' : o.who.idx), s.arm = `${g.a.name}${g.glass ? ' visor' : g.mm && g.a.mm ? `, like ${g.mm} mm of steel` : g.a.mm ? ', beside the plate' : ', woven'}${g.deg > 20 ? `, struck at ${g.deg}°` : ''}: needs ${N(g.need)} J, ${g.stop ? 'held' : `beaten, ${J(g.v)} J left`}`);
+      if (W) put('body' + (many ? '' : o.who.idx + o.part), many ? `${s.n} pellet${s.n > 1 ? 's' : ''} in, ${N(s.J)} J left inside` : `${PART[o.part.replace(/[RL]$/, '')]}: ${N(W.J)} J left inside${o.bone ? ', bone hit' : ''}, ${W.v ? `out at ${Math.round(W.v)} m/s` : 'stayed in'}`);
     }
     const e = this.el.shotnote; e.replaceChildren(...[s.head, ...s.lines.slice(0, 6).map(l => l[1])].map(t => Object.assign(document.createElement('p'), { textContent: t }))); e.hidden = false; this.shotT = 7;
   }
