@@ -54,9 +54,10 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | WASD, Shift, C, Space | Move, run, crouch, jump |
 | Alt with A or D | Lean |
 | G | Go limp, or get up again. At a run it is a dive. While down you can shoot, wriggle, and pull yourself along with your hands |
-| V | Kick |
+| V | Kick, or stab with a bayonet |
+| 8 | Fire the launcher under the barrel, then load it again |
 | Shift while aiming | Hold your breath |
-| Wheel while aiming | Turn the 8x scope between 3x and 9x |
+| Wheel while aiming | Turn the power of a scope that zooms |
 | J | Send up your scout drone, or go back to your own eyes |
 | U | Launch an FPV drone |
 | M | Battlefield and sandbox: call six mortar rounds onto the spot you are looking at |
@@ -206,6 +207,10 @@ Glancing or weak hits use up less than a whole one, and hard ones more. The hits
 
 ## Small things that make it real
 
+- **Clothes** soak up blood. A stain starts at the hole, spreads while the wound bleeds, runs down to the belt and the trousers, and dries brown in a minute and a half. Exit wounds spatter whoever stands behind, and close shots splash the shooter, their hands and their gun. Vests, helmets and gloves stain too. The gore setting turns this off.
+- **Mud and water.** Lying down, crawling and nearby explosions leave dirt on people. Rain and rivers wash them, wet cloth is darker and heavier, and it dries slowly.
+- **Scopes** that point at you glint in daylight, from about 30 metres away.
+- **Flares** light up the ground below them at night, for both sides.
 - **Eyes** need some seconds to get used to the dark when you go indoors, and a moment to get used to the sun when you come out. At night a muzzle flash or an explosion spoils your night sight for a while. **Eyes get used to light and dark** under **Options** turns this off.
 - **Blood** dries and darkens in a minute and a half. Until then it is slippery to run on. Rain washes it away, and somebody bleeding who is dragged or crawls leaves a smear.
 - **Knocked out** by a blow to the head, people's arms go stiff for a few seconds. A person whose heart has stopped may still gasp now and then. That is not breathing: they need help.
@@ -229,7 +234,7 @@ The sums are in [`src/ballistics.js`](src/ballistics.js). The formulas are the u
 
 ## Guns
 
-All 41 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
+All 54 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
 
 | Gun | Type |
 | --- | --- |
@@ -274,8 +279,27 @@ All 41 are made up, with ordinary calibres and mechanisms. Load them the way the
 | Pchela 45 derringer | Two barrels, breaks open to load |
 | Tuman 6 rotary launcher | Six 40 mm rounds, loaded one by one |
 | Grom 84 rocket launcher | For vehicles. Hurts whoever stands behind you |
+| Halden X68 rifle | 6.8 mm at high pressure: more punch than the standard issue, and more kick |
+| Kestrel K8 marksman bullpup | 7.6 mm, a full-length barrel in a short rifle |
+| Lipa 91 infantry rifle | 7.6 mm steel core, five rounds, worked by hand. A century old |
+| Molot S12 heavy self-loader | 12.7 mm without working a bolt. Very heavy |
+| Tishina 12 quiet rifle | Slow, heavy 12.7 mm that arrives almost unheard |
+| Tarelka 47 pan machine gun | 7.6 mm, 47 rounds in a flat pan on top |
+| Ulitka 9 submachine gun | 9 mm, rounds in a spiral tube under the barrel |
+| Kabluk 12 twin-tube shotgun | 12 bore, two tubes of shells side by side |
+| Lisa 57 pistol | 5.7 mm darts, flat and fast |
+| Marta 96 pistol | 7.6 mm, magazine in front of the trigger |
+| Kuvalda 50 long revolver | Five 12.7 mm rounds. Use both hands |
+| Raketa 26 flare pistol | Hangs a light over the field for half a minute |
+| Skat X2 stun gun | Two darts on wires. Both must hit, and plates stop them |
 
-Most guns take attachments, chosen on the **Guns** page or from the sandbox's spawn menu: sights (red dot, holographic, 2x, 4x, 8x), muzzles (suppressor, brake, flash hider, choke, long barrel), grips and a bipod, a laser and a torch, and extended or quick magazines. Each one changes the numbers and the model.
+Each gun has its own list of attachments, because what fits a carbine with rails does not fit an old wooden rifle or a pistol. Choose them on the **Guns** page or in the sandbox's spawn menu. Each one changes the numbers and the model.
+
+- **Sights**: red dot, tube dot, mini dot, holographic, open reflex, ghost ring, 2x, an old 2.5x, 4x, a 4x with chevrons, and scopes that turn from 1 to 6, 3 to 9 or 5 to 15.
+- **Muzzle**: long and short suppressors, brake, compensator, flash hider, slant cut, blast tube, long barrel. A **bayonet** stabs with `V`. On shotguns a choke, a **duckbill** that lays the shot out flat, and a **breaching tube** that blows a door in when pressed against it.
+- **Under the barrel**: upright, angled and stub grips, hand stop, bipod, and a **grenade launcher** (`8` fires, `8` again loads).
+- **Side**: laser, torch, both, an **infrared laser** that only night vision shows, a **range finder** that also says how far the bullet will drop and drift, a shell holder and a cheek rest.
+- **Magazine**: extended, a pull tab for quicker changes, or a drum.
 
 Sights work like real ones. The dot of a red dot or holographic sight stays on the target even when your eye is off centre. Only the glass of a scope magnifies, and it goes dark at the edge when your eye is out of line.
 
@@ -310,8 +334,9 @@ Time can only be slowed when you play alone. Online the corner x-ray still works
 - `src/character.js`: 15 jointed rigid bodies per person. Two-bone IK gives each limb a target pose and limited "muscles" chase it, so bumps, recoil and wounds all disturb it. When the muscles let go, the same body becomes a ragdoll with joint limits and drag. Also stepping, balance, hands, reloading and first aid.
 - `src/health.js`: organs, arteries, blood, breath, pain, consciousness and medicine.
 - `src/charmesh.js`, `src/face.js`, `src/wounds.js`, `src/breach.js`, `src/bone.js`, `src/armor.js`: what people look like, their expressions, the damage done to them, and what they wear.
-- `src/attach.js`, `src/bench.js`: gun attachments, and the menu pages for guns and bodies.
+- `src/attach.js`, `src/parts.js`, `src/bench.js`: gun attachments, their models, and the menu pages for guns and bodies.
 - `src/sandbox.js`, `src/medic.js`, `src/icons.js`: the spawn menu, the body screen, and the pictures in them.
+- `src/soak.js`: blood, mud and water in cloth. `src/tools.js`: the under-barrel launcher, bayonet, stun gun, flares, range finder and scope glint.
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.
 - `src/holes.js`: bullet holes, drawn with depth. `src/anatomy.js`: skeleton, organs and bullets as shapes. `src/xray.js`: the cut-open picture of a shot. `src/cinema.js`: slow motion, visible bullets and the shot camera.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.

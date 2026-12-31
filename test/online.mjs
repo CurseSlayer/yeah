@@ -26,7 +26,7 @@ try {
   r = await go(B, { play: 'join', name: '<b>Boris', code: H.code, side: 1, gun: 'shotgun', pistol: 'revolver', cm: 170, build: 90, vest: 3, helm: 0 }); ok('joining with the code', r.n === 1, r);
   let C; if (!PART || PART === '1') { // PART=1 people, things and rounds; PART=2 the battlefield; PART=3 the grand battle; none runs all
   await sleep(1500); r = await Promise.all([A, B].map(p => p.evaluate(() => ({ chars: game.chars.map(c => c.name + (c.remote ? '*' : '')).sort(), guns: [...game.items].filter(i => i.kind === 'gun').length, me: game.player?.name }))));
-  ok('both see the same people', r[0].chars.join().replace(/\*/g, '') === r[1].chars.join().replace(/\*/g, '') && r[0].me === 'Anna' && r[1].me === 'bBoris' && r[1].chars.filter(c => !c.endsWith('*')).length === 1, r); ok('both see the same guns', r[0].guns === r[1].guns && r[0].guns === 15, [r[0].guns, r[1].guns]);
+  ok('both see the same people', r[0].chars.join().replace(/\*/g, '') === r[1].chars.join().replace(/\*/g, '') && r[0].me === 'Anna' && r[1].me === 'bBoris' && r[1].chars.filter(c => !c.endsWith('*')).length === 1, r); ok('both see the same guns', r[0].guns === r[1].guns && r[0].guns === 18, [r[0].guns, r[1].guns]);
   r = await Promise.all([A, B].map(p => p.evaluate(() => [game.air.T, game.air.speed, game.air.dir]))); ok('the same wind blows for both', r[0].join() === r[1].join() && r[0][1] > 0, r);
   // Movement and pose
   await B.evaluate(() => { put(20, 12, 0); }); await sleep(700); await B.evaluate(() => { game.keys = { f: 1 }; }); await sleep(1200); await B.evaluate(() => { game.keys = {}; }); await sleep(900);

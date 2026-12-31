@@ -7,7 +7,7 @@ const UP = V(0, 1, 0), DOWN = V(0, -1, 0), _v = V(), _w = V(), _q = Q();
 export const CLOUD = { life: 26, r: 4.4, grow: 3.5 }, MORTAR = { wait: 75, rounds: 6, first: 6 }, CIG = 85;
 
 // ---- grenades and other things with a fuse ----
-export const NADES = ['frag', 'smoke', 'rocket', 'slug'], NADE_NAME = { frag: 'frag grenade', smoke: 'smoke grenade', rocket: 'rocket', slug: '40 mm grenade' };
+export const NADES = ['frag', 'smoke', 'rocket', 'slug', 'flare'], NADE_NAME = { flare: 'flare', frag: 'frag grenade', smoke: 'smoke grenade', rocket: 'rocket', slug: '40 mm grenade' };
 export function rocketKit(k = new Kit()) {
   k.of(PAINTED).add(new THREE.LatheGeometry([[.001, -.3], [.008, -.29], [.012, -.25], [.044, -.13], [.0462, -.1], [.044, -.06], [.02, -.02], [.0165, .02], [.0165, .26], [.02, .3], [.001, .3]].map(p => new THREE.Vector2(...p)), 22).rotateX(Math.PI / 2), '#5b6142', 0, 0, 0).of(METAL).cyl(.0464, .006, '#c9a227', 0, 0, -.1, .0464, 22).cyl(.018, .02, '#33363a', 0, 0, .03);
   for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + .4; k.add(new THREE.BoxGeometry(.002, .03, .07), '#6a6d70', Math.sin(a) * .03, Math.cos(a) * .03, .26, 0, 0, -a); } return k.of();
@@ -15,6 +15,7 @@ export function rocketKit(k = new Kit()) {
 export function nadeKit(type) {
   const k = new Kit(), lathe = (pts, c, n = 20) => k.add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n), c, 0, 0, 0);
   if (type === 'rocket') return rocketKit(k); if (type === 'slug') return k.of(METAL).add(new THREE.LatheGeometry([[.001, -.05], [.009, -.046], [.017, -.03], [.0195, -.008], [.0195, .03], [.001, .03]].map(p => new THREE.Vector2(...p)), 18).rotateX(Math.PI / 2), '#b58a3c', 0, 0, 0).cyl(.0198, .008, '#33363a', 0, 0, .012).of();
+  if (type === 'flare') return k.of(PAINTED).cyl(.0125, .062, '#a3261b', 0, 0, 0, .0125, 18).of(METAL).cyl(.0138, .012, '#b58a3c', 0, 0, .03, .0138, 18).of();
   if (type === 'smoke') { k.of(PAINTED); lathe([[.001, -.056], [.026, -.056], [.0285, -.053], [.0285, .046], [.024, .052], [.001, .052]], '#7d8374'); k.ycyl(.0288, .014, '#d8d4c4', 0, .018, 0, .0288, 20).ycyl(.0288, .004, '#3f6e4a', 0, .006, 0, .0288, 20); for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283; k.of(PLAIN).ycyl(.0035, .002, '#111', Math.cos(a) * .017, .0525, Math.sin(a) * .017, .0035, 8); } }
   else { k.of(PAINTED); lathe([[.001, -.046], [.012, -.045], [.024, -.036], [.0315, -.016], [.0328, .002], [.029, .021], [.019, .035], [.012, .039], [.001, .039]], '#464d2c', 24); k.of(METAL).ycyl(.0331, .003, '#3a4024', 0, .0015, 0, .0331, 24).of(PLAIN).ycyl(.0215, .003, '#c9a227', 0, .032, 0, .0195, 20); }
   // Fuse, lever, pin and ring are the same on both

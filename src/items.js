@@ -7,6 +7,8 @@ import { propShape, JUNK } from './props.js';
 import { MED } from './health.js';
 import { nadeKit, rocketKit, NADE_NAME } from './gadgets.js';
 import { fit, dress, clean, code, bare } from './attach.js';
+import { drum } from './parts.js';
+import { soaked } from './soak.js';
 import { ARMOR, vestKit, helmKit } from './armor.js';
 import { glass } from './optics.js';
 import { surfaced } from './surface.js';
@@ -16,7 +18,7 @@ export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
 const WORN = '#4b4d50', BRASS = '#b58a3c', OLIVE = '#3f4630';
 
 let _mat;
-export const itemMat = () => (_mat ||= surfaced(new THREE.MeshStandardMaterial({ vertexColors: true })));
+export const itemMat = () => (_mat ||= surfaced(new THREE.MeshStandardMaterial({ vertexColors: true }), soaked));
 
 export function ballGeo(kind, r) {
   const g = new THREE.SphereGeometry(r, 110, 80), p = g.attributes.position, col = new Float32Array(p.count * 3), v = V(), c = new THREE.Color();
@@ -65,7 +67,7 @@ export class Item {
       col(RAPIER.ColliderDesc.cuboid(.013, d.slot === 2 ? .045 : .08, .025).setTranslation(0, d.slot === 2 ? .01 : -.07, 0), .35, 'metal');
       this.palm.set(0, d.slot === 2 ? .0 : -.09, 0);
     } else if (kind === 'shell') {
-      const d = this.def = GUNS[type], shot = d.round === 'shell', g = d.rocket ? rocketKit() : d.launch ? nadeKit('slug') : new Kit(); this.name = d.rocket ? 'rocket' : d.launch ? '40 mm grenade' : shot ? 'shotgun shell' : `${d.short} cartridge`;
+      const d = this.def = GUNS[type], shot = d.round === 'shell', g = d.rocket ? rocketKit() : d.launch ? nadeKit(d.nade || 'slug') : new Kit(); this.name = d.rocket ? 'rocket' : d.nade === 'flare' ? 'flare' : d.launch ? '40 mm grenade' : shot ? 'shotgun shell' : `${d.short} cartridge`;
       if (d.launch); else if (shot) g.cyl(.0095, .045, '#8f1f1a', 0, 0, -.008).cyl(.0102, .014, BRASS, 0, 0, .02); else g.cyl(.006, .036, BRASS, 0, 0, 0).cyl(.0046, .016, '#8a5a3a', 0, 0, -.024, .0015); mesh(g.geo());
       col(RAPIER.ColliderDesc.cuboid(.01, .01, .03), .05, 'metal');
     } else if (kind === 'ball') {
@@ -119,8 +121,8 @@ export class Item {
     this.heat = Math.max(0, this.heat - dt * .3); if (this.T) this.T *= 1 - dt / 45; if (dt && this.game.map.surface && (this.dipT = (this.dipT || 0) - dt) < 0) { this.dipT = .5; const p = this.body.translation(); if (this.game.map.surface(p.x, p.z) > p.y) this.dirt = Math.max(this.dirt || 0, .8); } if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
   }
   drawLaser() {
-    const on = this.lit && !this.stowed && (!!this.holder || !this.body.isSleeping()), G = this.game; if (!this.ray) { if (!on) return; const add = o => new THREE.MeshBasicMaterial({ color: '#ff1c10', transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).rotateX(Math.PI / 2), add(.16)); this.spot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), add(.95)); this.ray.frustumCulled = false; G.scene.add(this.ray, this.spot); }
-    this.ray.visible = this.spot.visible = on; if (!on) return; const from = _bv.copy(this.def.lamp).applyQuaternion(this.group.quaternion).add(this.group.position), dir = _bt.set(0, 0, -1).applyQuaternion(this.group.quaternion), h = G.phys.cast(from, dir, 45, 0xffff & ~HULL & ~(this.holder ? this.holder.bit : 0)), len = h ? h.t : 45;
+    const on = this.lit && (!this.def.ir || this.game.gadgets.nv > .4) && !this.stowed && (!!this.holder || !this.body.isSleeping()), G = this.game; if (!this.ray) { if (!on) return; const add = o => new THREE.MeshBasicMaterial({ color: '#ff1c10', transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).rotateX(Math.PI / 2), add(.16)); this.spot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), add(.95)); this.ray.frustumCulled = false; G.scene.add(this.ray, this.spot); }
+    this.ray.visible = this.spot.visible = on; if (!on) return; const hue = this.def.ir ? '#ffffff' : '#ff1c10'; if (this.hue !== hue) { this.hue = hue; this.ray.material.color.set(hue); this.spot.material.color.set(hue); } const from = _bv.copy(this.def.lamp).applyQuaternion(this.group.quaternion).add(this.group.position), dir = _bt.set(0, 0, -1).applyQuaternion(this.group.quaternion), h = G.phys.cast(from, dir, 45, 0xffff & ~HULL & ~(this.holder ? this.holder.bit : 0)), len = h ? h.t : 45;
     this.spot.visible = !!h; this.spot.position.copy(from).addScaledVector(dir, len - .004); this.spot.scale.setScalar(.005 + len * .0009); this.ray.position.copy(from).addScaledVector(dir, len / 2); this.ray.quaternion.copy(this.group.quaternion); this.ray.scale.set(.0011, .0011, len);
   }
   drawBeam() { // from the emitter to whatever it holds
@@ -140,7 +142,13 @@ export class Item {
   }
 }
 // A magazine, longer if it is an extended one, with a loop of tape on the quick one
-export function magGeo(d) { const g = new Kit(); d.mag(g); const m = d.att?.[4]; if (!m) return g.geo(); const o = g.geo(); o.computeBoundingBox(); const { min, max } = o.boundingBox; if (m === 1) { const p = o.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, max.y + (p.getY(i) - max.y) * 1.38); return o; } const k = new Kit(); k.g.push(o); k.box(.007, .035, .022, '#b9b29a', 0, min.y - .012, (min.z + max.z) / 2); return k.geo(); }
+export function magGeo(d) {
+  const g = new Kit(), m = d.att?.[4]; if (m === 3) { drum(d, g); return g.geo(); } d.mag(g); if (!m) return g.geo(); const o = g.geo(), p = o.attributes.position; o.computeBoundingBox(); const { min, max } = o.boundingBox;
+  if (m === 1) { for (let i = 0; i < p.count; i++) p.setY(i, max.y + (p.getY(i) - max.y) * 1.38); return o; }
+  let a = 0, b = 0, far = -1; for (let i = 0; i < p.count; i++) if (p.getY(i) < p.getY(a)) a = i; for (let i = 0; i < p.count; i++) { const h = p.getY(i) - min.y, f = Math.abs(p.getZ(i) - p.getZ(a)) - h * .4; if (h < .05 && f > far) { far = f; b = i; } } // the two ends of the floor plate, which may be tilted
+  const sgn = Math.sign(p.getZ(b) - p.getZ(a)) || 1, tilt = -Math.atan2((p.getY(b) - p.getY(a)) * sgn, Math.abs(p.getZ(b) - p.getZ(a))), l = Math.hypot(p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a)) / 2, t = new Kit(); t.of(CLOTH).strap([[0, .03, -l - .002], [0, .006, -l - .001], [0, -.008, -l * .75], [0, -.018, -l * .2], [0, -.018, l * .2], [0, -.008, l * .75], [0, .006, l + .001], [0, .03, l + .002]], .014, .0032, '#7d7a5a').box(max.x - min.x + .003, .011, l * 2 + .008, '#2b2b28', 0, .024, 0).of();
+  const g2 = t.geo(); g2.rotateX(tilt); g2.translate(0, (p.getY(a) + p.getY(b)) / 2, (p.getZ(a) + p.getZ(b)) / 2); const k = new Kit(); k.g.push(o, g2); return k.geo(); // a loop of webbing, taped on
+}
 const _rq = Q(), _bv = V(), _bt = V(), _fw = V(0, 0, -1);
 export const junkMat = () => itemMat();
 export function medLook(g, t) {
@@ -214,7 +222,7 @@ export class Ballistics {
         b.s = r; b.skip.add(m); const L = info.L || .1; b.p.addScaledVector(b.d, L); b.run += L; const w = .05 * (1 - r / v0); b.d.x += rand(-w, w); b.d.y += rand(-w, w); b.d.z += rand(-w, w); b.d.normalize(); } else b.life = 0;
       return;
     }
-    const J = joules(R, b.s);
+    const J = joules(R, b.s); if (b.def.breach && m.kind === 'door' && !b.ghost && b.run < 1.4 && !(game.time - (m.blown ?? -9) < .3)) { m.blown = game.time; game.net?.claimBody(m.body); m.body.applyImpulseAtPoint({ x: b.d.x * 95, y: 0, z: b.d.z * 95 }, b.p, true); game.audio.at('doorkick', b.p, 1); fx.bits(b.p, b.d, 'wood', 14, 4); } // the lock and a hand's breadth of door around it
     if (m.kind === 'glass') { const v = bore('glass', R, b.s, .006); if (m.crack) m.crack(b.p, b.d, J, b.ghost); else if (!b.ghost) m.break(b.p, b.d); this.told(b, { what: 'Window glass, 6 mm', need: thru('glass', R, .006), v }, v0, { surf: 'glass', at: b.p.clone(), dir: b.d.clone(), n: h.n, L: .006 }); if (!b.ghost) b.s = v; b.p.addScaledVector(b.d, .05); b.run += .05; return; }
     game.audio.at(m.surf === 'metal' ? 'ping' : m.surf === 'wood' ? 'thunk' : 'crack', b.p, .35);
     if (!b.ghost && !m.veh) game.net?.claimBody(m.body); if (!b.ghost && !m.veh && m.body && m.body.isDynamic()) { const k = R.m * b.s * 1.1; m.body.applyImpulseAtPoint({ x: b.d.x * k, y: b.d.y * k, z: b.d.z * k }, b.p, true); }
@@ -240,7 +248,7 @@ export class Ballistics {
     if (!this.game.cine.fine) for (const b of this.list) {
       if (n >= this.max) break;
       if (b.born < .009) continue;
-      const glow = b.trace && b.run > 6, len = b.def.pellets ? .5 : glow ? 3.4 : 1.5, r = b.def.pellets ? .012 : glow ? Math.max(.008, b.p.distanceTo(this.game.cam.position) * .0013) : .022; this.rods.setColorAt(n, _tc.set(!glow ? '#fff3bf' : b.owner?.team === 1 ? '#7dff72' : '#ff7a3a')); // one round in four from a belt burns, so the gunner can see where they go. The last three in a rifle magazine do too _tq.setFromUnitVectors(_tz, b.d);
+      const glow = b.trace && b.run > 6, len = b.def.pellets ? .5 : glow ? 3.4 : 1.5, r = b.def.pellets ? .012 : glow ? Math.max(.008, b.p.distanceTo(this.game.cam.position) * .0013) : .022; this.rods.setColorAt(n, _tc.set(!glow ? '#fff3bf' : b.owner?.team === 1 ? '#7dff72' : '#ff7a3a')); _tq.setFromUnitVectors(_tz, b.d); // one round in four from a belt burns, so the gunner can see where they go. The last three in a rifle magazine do too
       this.rods.setMatrixAt(n++, _tm.compose(_tp.copy(b.p).addScaledVector(b.d, -len / 2), _tq, _ts.set(r, r, len / 3)));
     }
     this.rods.count = n; this.rods.instanceMatrix.needsUpdate = true; if (this.rods.instanceColor) this.rods.instanceColor.needsUpdate = true;

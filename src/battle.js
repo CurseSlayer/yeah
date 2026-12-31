@@ -4,9 +4,9 @@ import { V, clamp, rand, pick } from './physics.js';
 import { UNIFORMS } from './uniforms.js';
 
 export const SIDES = ['Army', 'Militia'], SIZE = 6, POOL = 45, CREW = 5;
-const KIT = [['rifle', 'burst', 'saw', 'marksman', 'carbine', 'thumper', 'belt', 'kolibri'], ['battle', 'lmg', 'truba', 'orlov', 'drum', 'heavyrifle', 'brick', 'hunter']], REACH = 9;
+const KIT = [['rifle', 'burst', 'saw', 'marksman', 'carbine', 'thumper', 'xrifle', 'kolibri', 'belt', 'cub'], ['battle', 'pan', 'truba', 'orlov', 'drum', 'molot', 'brick', 'linden', 'lmg', 'snail']], REACH = 9;
 // What each place in a squad carries, and who stands in it: [job, army guns, militia guns]
-const SQUAD = [['lead', ['carbine', 'burst'], ['battle', 'drum']], ['medic', ['smg', 'carbine'], ['pdw', 'wasp']], ['gunner', ['saw', 'belt', 'lmg'], ['lmg', 'belt', 'saw']], ['rifle', ['rifle', 'burst', 'bullpup'], ['battle', 'brick', 'rifle']], ['sharp', ['marksman', 'kolibri'], ['orlov', 'hunter']], ['breach', ['shotgun', 'autoshot'], ['drum', 'twins']], ['radio', ['carbine', 'thumper'], ['truba', 'brick']]];
+const SQUAD = [['lead', ['carbine', 'burst'], ['battle', 'drum']], ['medic', ['smg', 'carbine'], ['pdw', 'wasp', 'snail']], ['gunner', ['saw', 'belt', 'lmg'], ['lmg', 'pan', 'saw']], ['rifle', ['rifle', 'burst', 'bullpup', 'xrifle'], ['battle', 'brick', 'rifle', 'linden']], ['sharp', ['marksman', 'kolibri', 'cub'], ['orlov', 'hunter', 'linden']], ['breach', ['shotgun', 'autoshot', 'duo'], ['drum', 'twins']], ['radio', ['carbine', 'thumper'], ['truba', 'brick']]];
 
 export class Battle {
   constructor(game) { this.game = game; this.size = SIZE; this.flags = []; this.uni = [0, 0]; this.pool = [POOL, POOL]; this.queue = []; }
@@ -25,7 +25,7 @@ export class Battle {
   }
   line(t, i) { if (this.big) { const s = t ? 1 : -1; return i < 5 && this.squads[t].some(q => q.id === 0 && q.mine) ? [s * (this.L.camp - 12 - i * 1.8), 3.4 + (i % 2) * 1.6] : [s * (this.L.camp - 84 - (i / 10 | 0) * 3), -14 + (i % 10) * 3.1]; } return [(t ? 1 : -1) * (128 + (i % 2) * 2.4), -9 + i * 3.6]; } // drawn up at the camp, next to the cars
   bot(t, at, i) {
-    const G = this.game, sq = this.big ? this.place(t) : null, [job, ...guns] = sq ? SQUAD[sq[1] % SQUAD.length] : ['']; const k = sq ? pick(guns[t]) : KIT[t][this.kitN[t]++ % KIT[t].length], c = G.spawn(t, at[0], at[1], this.facing(t), { gun: k, skill: rand(.75, 1.05), role: 'roam', side: pick(['pistol', 'veteran', 'machine']), uni: this.uni[t], job: job || pick(['', '', '', 'rifle', 'medic', 'radio']) }); if (!c) return null;
+    const G = this.game, sq = this.big ? this.place(t) : null, [job, ...guns] = sq ? SQUAD[sq[1] % SQUAD.length] : ['']; const k = sq ? pick(guns[t]) : KIT[t][this.kitN[t]++ % KIT[t].length], c = G.spawn(t, at[0], at[1], this.facing(t), { gun: k, skill: rand(.75, 1.05), role: 'roam', side: pick(t ? ['veteran', 'machine', 'marta'] : ['pistol', 'duty', 'dart']), uni: this.uni[t], job: job || pick(['', '', '', 'rifle', 'medic', 'radio']) }); if (!c) return null;
     if (sq) { const [s, n] = sq; c.bot.squad = s; c.bot.slot = n; c.bot.nades = n === 5 ? 2 : Math.random() < .5 ? 1 : 0; c.bot.smokes = n === 0 || Math.random() < .3 ? 1 : 0; if (job === 'medic') Object.assign(c.med, { bandage: 12, tourniquet: 5, clot: 6, blood: 4, adrenaline: 4, morphine: 4, needle: 3 }); if (Math.random() < .12) G.gadgets.smoke(c, true); return c; }
     c.bot.flag = this.pick(t, i); c.bot.mate = i === 0; c.bot.nades = Math.random() < .7 ? 1 + (Math.random() * 2 | 0) : 0; c.bot.smokes = Math.random() < .5 ? 1 : 0; if (Math.random() < .22) G.gadgets.smoke(c, true); return c;
   }

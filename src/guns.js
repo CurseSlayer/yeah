@@ -224,6 +224,72 @@ export const GUNS = {
     recoil: 1.2, climb: 4, spread: .003, support: V(0, .0, -.2), muzzle: V(0, .06, -.72), magAt: V(0, .06, -.46), bolt: V(0, .06, -.44), boltTravel: 0, eject: V(0, .08, -.03), sound: 'thump', rate: .7,
     box: [[0, .06, -.02, .038, .038, .42], [0, .06, -.55, .045, .045, .12]],
   },
+  // ---- the fourth crate ----
+  xrifle: {
+    name: 'Halden X68 rifle', short: 'Halden X68', blurb: '6.8 mm at twice the pressure. Made to go through modern plates', slot: 1, two: true, auto: true, rpm: 640, speed: 915, cap: 20, mags: 5, weight: 4.1, sight: .112,
+    recoil: 1.7, climb: 9, spread: .0015, support: V(0, .035, -.27), muzzle: V(0, .054, -.6), magAt: V(0, -.02, -.112), bolt: V(-.02, .072, -.11), boltTravel: .07, eject: V(.03, .06, -.06), sound: 'battle', rate: 1.14,
+    box: [[0, .045, -.11, .022, .045, .16], [0, .05, -.42, .018, .024, .17], [0, .03, .13, .016, .045, .1]],
+  },
+  cub: {
+    name: 'Kestrel K8 marksman bullpup', short: 'Kestrel K8', blurb: '7.6 mm, a full-length barrel in a gun you can turn round with', slot: 1, two: true, auto: false, rpm: 310, speed: 810, cap: 10, mags: 5, weight: 4.4, sight: .126,
+    recoil: 1.95, climb: 9, spread: .0012, support: V(0, .03, -.2), muzzle: V(0, .06, -.52), magAt: V(0, -.012, .14), bolt: V(-.026, .076, -.12), boltTravel: .08, eject: V(.03, .06, .11), sound: 'heavy', rate: 1.05,
+    box: [[0, .045, -.1, .024, .045, .14], [0, .04, .14, .022, .05, .13], [0, .06, -.38, .014, .02, .14]],
+  },
+  linden: {
+    name: 'Lipa 91 infantry rifle', short: 'Lipa 91', blurb: '7.6 mm, five rounds, a century old and still straight. Takes a bayonet', slot: 1, two: true, auto: false, pump: true, round: 'cartridge', rpm: 60, speed: 865, cap: 5, loose: 30, weight: 4, sight: .084,
+    recoil: 2.6, climb: 12, spread: .001, support: V(0, .022, -.31), muzzle: V(0, .052, -.86), magAt: V(0, 0, -.08), bolt: V(.012, .056, .0), boltTravel: .09, eject: V(.03, .06, -.05), sound: 'heavy', rate: .94, rackT: [.27, .3],
+    box: [[0, .04, -.14, .022, .04, .2], [0, .045, -.58, .015, .022, .27], [0, .01, .13, .016, .05, .11]],
+  },
+  molot: {
+    name: 'Molot S12 heavy self-loader', short: 'Molot S12', blurb: '12.7 mm, ten rounds, one after another. Lie down first', slot: 1, two: true, auto: false, rpm: 130, speed: 850, cap: 10, mags: 2, weight: 12.6, sight: .14, slow: .64,
+    recoil: 4.1, climb: 13, spread: .0009, support: V(0, .03, -.32), muzzle: V(0, .06, -.99), magAt: V(0, -.022, -.13), bolt: V(.027, .066, -.06), boltTravel: .11, eject: V(.034, .06, -.08), sound: 'big', rate: 1.06,
+    box: [[0, .045, -.15, .028, .05, .22], [0, .06, -.68, .02, .026, .31], [0, .02, .14, .02, .055, .12]],
+  },
+  hush: {
+    name: 'Tishina 12 quiet rifle', short: 'Tishina 12', blurb: 'A 12.7 mm round slower than sound. Nobody hears where it came from', slot: 1, two: true, auto: false, pump: true, quiet: .34, round: 'cartridge', rpm: 45, speed: 315, cap: 5, loose: 20, weight: 7, sight: .134, slow: .84,
+    recoil: 3, climb: 11, spread: .0012, support: V(0, .028, -.2), muzzle: V(0, .062, -.64), magAt: V(0, .012, .12), bolt: V(.018, .066, .1), boltTravel: .1, eject: V(.03, .06, .08), sound: 'supr', rate: .74, rackT: [.32, .34],
+    box: [[0, .045, -.1, .026, .045, .15], [0, .04, .14, .024, .05, .13], [0, .062, -.42, .026, .026, .22]],
+  },
+  pan: {
+    name: 'Tarelka 47 pan machine gun', short: 'Tarelka 47', blurb: '7.6 mm out of a dinner plate. Heavy, slow, and it never stops', slot: 1, two: true, auto: true, rpm: 550, speed: 840, cap: 47, mags: 2, weight: 9, sight: .148, slow: .75,
+    recoil: 1.35, climb: 6.2, spread: .0034, support: V(0, .026, -.31), muzzle: V(0, .056, -.84), magAt: V(0, .102, -.12), bolt: V(.024, .05, -.02), boltTravel: .1, eject: V(0, .0, -.1), sound: 'lmg', rate: .86,
+    box: [[0, .045, -.14, .028, .045, .2], [0, .055, -.6, .02, .024, .25], [0, .02, .14, .018, .055, .12]],
+  },
+  snail: {
+    name: 'Ulitka 9 submachine gun', short: 'Ulitka 9', blurb: '9 mm, sixty-four rounds in a spiral tube under the barrel', slot: 1, two: true, auto: true, rpm: 690, speed: 385, cap: 64, mags: 2, weight: 2.9, sight: .094,
+    recoil: .5, climb: 3.2, spread: .0052, support: V(0, .0, -.23), muzzle: V(0, .056, -.43), magAt: V(0, .022, -.2), bolt: V(.022, .062, -.05), boltTravel: .06, eject: V(.03, .06, -.06), sound: 'smg', rate: .95,
+    box: [[0, .045, -.1, .02, .04, .15], [0, .02, -.24, .024, .025, .13], [0, .04, .13, .012, .03, .1]],
+  },
+  duo: {
+    name: 'Kabluk 12 twin-tube shotgun', short: 'Kabluk 12', blurb: '12 bore, two tubes, fourteen shells, no longer than your arm', slot: 1, two: true, auto: false, pump: true, slide: true, round: 'shell', rpm: 85, pellets: 9, speed: 395, cap: 14, loose: 28, weight: 3.6, sight: .118,
+    recoil: 3.3, climb: 13, spread: .034, support: V(0, .012, -.21), muzzle: V(0, .062, -.42), magAt: V(0, .012, .1), bolt: V(0, .016, -.21), boltTravel: .09, eject: V(0, .0, .1), sound: 'shotgun', rate: 1.05, rackT: [.08, .16],
+    box: [[0, .045, -.08, .026, .045, .14], [0, .04, .14, .022, .05, .12], [0, .05, -.32, .022, .026, .1]],
+  },
+  dart: {
+    name: 'Lisa 57 pistol', short: 'Lisa 57', blurb: 'Twenty tiny fast darts. Soft armour hardly notices them pass', slot: 2, two: false, auto: false, rpm: 420, speed: 640, cap: 20, mags: 3, weight: .8, sight: .057,
+    recoil: .5, climb: 6, spread: .0042, support: V(-.012, -.012, .0), muzzle: V(0, .036, -.17), magAt: V(0, -.05, .012), bolt: V(0, .036, -.05), boltTravel: .045, eject: V(.02, .04, -.03), sound: 'light', rate: 1.1,
+    box: [[0, .02, -.06, .014, .03, .1], [0, -.03, .01, .015, .05, .022]],
+  },
+  marta: {
+    name: 'Marta 96 pistol', short: 'Marta 96', blurb: '7.6 mm, ten rounds in front of the trigger, a handle like a broom', slot: 2, two: false, auto: false, rpm: 300, speed: 435, cap: 10, mags: 4, weight: 1.15, sight: .067,
+    recoil: .9, climb: 12, spread: .0036, support: V(-.012, -.012, .0), muzzle: V(0, .042, -.24), magAt: V(0, -.004, -.075), bolt: V(0, .046, .022), boltTravel: .035, eject: V(.0, .06, -.01), sound: 'magnum', rate: 1.24,
+    box: [[0, .03, -.08, .013, .028, .14], [0, -.03, .012, .012, .045, .018]],
+  },
+  mallet: {
+    name: 'Kuvalda 50 long revolver', short: 'Kuvalda 50', blurb: 'Five rounds the size of a thumb. Hold it with both hands', slot: 2, two: false, auto: false, brk: 'side', round: 'cartridge', rpm: 110, speed: 530, cap: 5, loose: 15, weight: 2.1, sight: .07,
+    recoil: 2.7, climb: 22, spread: .003, support: V(-.012, -.012, .0), muzzle: V(0, .043, -.3), magAt: V(0, .02, -.05), bolt: V(0, .03, -.055), boltTravel: 0, eject: V(-.04, .03, -.04), sound: 'handcannon', rate: .88,
+    box: [[0, .03, -.12, .016, .028, .16], [0, -.03, .015, .013, .045, .02]],
+  },
+  flare: {
+    name: 'Raketa 26 flare pistol', short: 'Raketa 26', blurb: 'Hangs a small sun over the field for half a minute', slot: 2, two: false, auto: false, brk: 'drop', launch: true, nade: 'flare', round: 'shell', what: 'light', rpm: 90, dmg: 10, speed: 72, cap: 1, loose: 8, weight: .8, sight: .068,
+    recoil: 1.1, climb: 12, spread: .01, support: V(-.012, -.012, .0), muzzle: V(0, .04, -.19), magAt: V(0, .04, -.04), bolt: V(0, .02, -.05), boltTravel: 0, eject: V(0, .06, -.02), sound: 'thump', rate: 1.35,
+    box: [[0, .035, -.09, .018, .022, .1], [0, -.02, .02, .014, .045, .02]],
+  },
+  taser: {
+    name: 'Skat X2 stun gun', short: 'Skat X2', blurb: 'Two darts on wires. Five seconds of cramp, and then handcuffs', slot: 2, two: false, auto: false, launch: true, taser: true, what: 'shock', rpm: 50, dmg: 2, speed: 55, cap: 2, mags: 3, weight: .4, sight: .056,
+    recoil: .2, climb: 2, spread: .004, support: V(-.012, -.012, .0), muzzle: V(0, .03, -.13), magAt: V(0, .028, -.095), bolt: V(0, .036, .02), boltTravel: 0, eject: V(.02, .04, -.03), sound: 'dry', rate: .8,
+    box: [[0, .02, -.05, .017, .028, .08], [0, -.03, .01, .015, .045, .02]],
+  },
   // ---- no trigger: things to hit people with. The handle runs up through the fist, the business end is on top ----
   knife: { ...blunt(3), name: 'Kitchen knife', short: 'Knife', blurb: 'Quiet. Find the gap in the vest', two: false, weight: .3, dmg: 34, blade: true, reach: .3, swing: .42, box: [[0, .02, .0, .008, .13, .016]],
     build(k) { k.side([[-.012, -.088], [.012, -.09], [.02, -.075], [.014, -.04], [.018, .0], [.012, .016], [-.012, .016], [-.01, -.03], [-.014, -.07]], .019, '#2f251c', 0, 0, .012).side([[-.017, .014], [.013, .014], [.014, .2], [.006, .222], [-.008, .2], [-.02, .13]], .0032, '#b9bdc0', 0, 0, .008); for (const y of [-.06, -.02]) k.xcyl(.003, .0205, WORN, 0, y, .012); } },

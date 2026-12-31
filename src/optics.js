@@ -19,6 +19,8 @@ const scopeMat = () => new THREE.ShaderMaterial({ toneMapped: false, uniforms: {
     vec2 s=u*(1.-.035*(1.-R*R)); vec3 c=texture2D(t,s*.5+.5).rgb; float ca=R*R*.004; c.r=texture2D(t,s*(1.+ca)*.5+.5).r; c.b=texture2D(t,s*(1.-ca)*.5+.5).b; c*=vec3(.95,1.,.97);
     float ink=0.,lit=0.; vec2 a=abs(u); float mil=.001/fovt; // one thousandth of the distance, on the glass
     if(kind<.5){ float d=length(u); ink=max(line(u.x,.0025)*step(.05,-u.y)*step(-u.y,.42),line(abs(d-.2),.004)*step(u.y,.12)); for(int i=1;i<4;i++) ink=max(ink,line(u.y+float(i)*mil*2.,.0025)*step(a.x,.05-.01*float(i))); lit=1.-smoothstep(.012,.012+px,d); }
+    else if(kind>1.5&&kind<2.5){ for(int i=0;i<4;i++){ float y=-u.y-(i<1?0.:float(i)*mil*3.4-mil*1.2), w=i<1?.055:.04; ink=max(ink,line(y-a.x*1.5,i<1?.0042:.003)*step(a.x,w)); } ink=max(ink,line(u.y,.0022)*step(.11,a.x)*step(a.x,.5)); for(int i=1;i<6;i++) ink=max(ink,line(a.x-.11-float(i)*mil*2.,.0018)*step(a.y,.02)*step(a.x,.5)); vec2 q=u-vec2(-.42,-.5); ink=max(ink,line(q.y,.0022)*step(0.,q.x)*step(q.x,.3)); ink=max(ink,line(q.y-.05-.13*(1.-q.x/.3),.0022)*step(0.,q.x)*step(q.x,.3)); }
+    else if(kind>3.5){ ink=max(line(u.x,.017)*step(.0,-u.y)*step(.035,-u.y),line(u.y,.017)*step(.17,a.x)); ink=max(ink,smoothstep(.02,.0,a.x-.017*clamp((-u.y)/.05,0.,1.))*step(.004,-u.y)*step(-u.y,.05)); ink=max(ink,line(u.y,.0016)*step(a.x,.17)); }
     else { ink=max(line(u.x,.0014)*step(.012,a.y),line(u.y,.0014)*step(.012,a.x)); ink=max(ink,max(line(u.x,.011)*step(.62,a.y),line(u.y,.011)*step(.62,a.x))); for(int i=1;i<9;i++){ float k=float(i)*mil, w=mod(float(i),5.)<.5?.03:.016; ink=max(ink,line(a.x-k,.0013)*step(a.y,w)); ink=max(ink,line(a.y-k,.0013)*step(a.x,w)); } lit=1.-smoothstep(.0045,.0045+px,R); }
     c*=1.-ink*.96; c=mix(c,vec3(2.6,.16,.08),lit*.9);
     float sh=smoothstep(.93,.8,length(u-eye))*smoothstep(1.,.955,R); c*=sh; gl_FragColor=vec4(mix(idle,c,on),1.); }` });
@@ -26,18 +28,18 @@ const scopeMat = () => new THREE.ShaderMaterial({ toneMapped: false, uniforms: {
 // What sits in the sight of this gun: added to its model by Item.refit()
 export function glass(d) {
   const o = d.lens; if (!o) return null; let m;
-  if (o.mag) { m = new THREE.Mesh(new THREE.CircleGeometry(o.r, 40), scopeMat()); m.material.uniforms.r.value = o.r; m.material.uniforms.kind.value = o.mag > 2 ? 1 : 0; const f = m.front = new THREE.Mesh(new THREE.CircleGeometry(o.fr, 28), new THREE.MeshStandardMaterial({ color: '#1a2030', roughness: .08, metalness: .9 })); f.rotation.y = Math.PI; f.position.z = o.front - o.z; m.add(f); }
-  else m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), dotMat(o.holo));
+  if (o.mag) { m = new THREE.Mesh(new THREE.CircleGeometry(o.r, 40), scopeMat()); m.material.uniforms.r.value = o.r; m.material.uniforms.kind.value = o.face; const f = m.front = new THREE.Mesh(new THREE.CircleGeometry(o.fr, 28), new THREE.MeshStandardMaterial({ color: '#1a2030', roughness: .08, metalness: .9 })); f.rotation.y = Math.PI; f.position.z = o.front - o.z; m.add(f); }
+  else m = new THREE.Mesh(o.round ? new THREE.CircleGeometry(o.round, 28) : new THREE.PlaneGeometry(o.w, o.h), dotMat(o.holo));
   m.position.set(0, o.y, o.z); m.o = o; m.renderOrder = 3; return m;
 }
 const _m = new THREE.Matrix4(), _p = V(), _q = Q(), _e = V(), _r = Q(), Z = V(0, 0, 1);
 
 export class Optics {
-  constructor(game) { this.game = game; this.rt = new THREE.WebGLRenderTarget(640, 640, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera(10, 1, .9, 420); this.power = 6; }
-  // The magnification of the sight on this gun right now. The big scope turns from 3 to 9 with the wheel
-  mag(g) { const o = g?.def.lens; return !o?.mag ? 1 : o.zoom ? this.power : o.mag; }
+  constructor(game) { this.game = game; this.rt = new THREE.WebGLRenderTarget(640, 640, { type: THREE.HalfFloatType, samples: 4 }); this.cam = new THREE.PerspectiveCamera(10, 1, .9, 420); }
+  // The magnification of the sight on this gun right now. Some turn with the wheel
+  mag(g) { const o = g?.def.lens; return !o?.mag ? 1 : o.zoom ? clamp(g.power ?? o.mag, ...o.zoom) : o.mag; }
   simple(on) { const n = on ? 400 : 640; this.rt.samples = on ? 2 : 4; this.rt.dispose(); this.rt.setSize(n, n); }
-  turn(dir) { this.power = clamp(this.power * (dir > 0 ? .84 : 1.19), 3, 9); this.game.hud.toast(`${this.power.toFixed(1)}x`, .9); this.game.audio.at('ui', this.game.cam.position, .3); }
+  turn(dir) { const g = this.game.player.gun; g.power = clamp(this.mag(g) * (dir > 0 ? .84 : 1.19), ...g.def.lens.zoom); this.game.hud.toast(`${g.power.toFixed(1)}x`, .9); this.game.audio.at('ui', this.game.cam.position, .3); }
   // Looking along any gun narrows attention a little; glass does the rest
   fov(base, ads, g) { const k = 1 + ads * (g ? g.def.lens?.mag ? .16 : g.def.two ? .24 : .14 : 0); return 2 * Math.atan(TAN(base * Math.PI / 360) / k) * 180 / Math.PI; }
   // Mouse movement slows down with the picture, so a hand's width covers the same distance on the glass

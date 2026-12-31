@@ -1,4 +1,5 @@
 // Visual segments for a character. One geometry per physics part, coloured per vertex so blood can soak in.
+import { soaked } from './soak.js';
 import * as THREE from 'three';
 import { Kit, loft, dense, plate, made, PLAIN, METAL, POLY, CLOTH, SKIN as FLESHY, LEATHER, HAIR as HAIRY } from './mesh.js';
 import { surfaced } from './surface.js';
@@ -287,6 +288,7 @@ let _mat;
 export function bodyMat() {
   if (_mat) return _mat; const map = { value: camoTex() };
   return (_mat = surfaced(new THREE.MeshStandardMaterial({ vertexColors: true }), s => {
+    soaked(s);
     s.uniforms.camoMap = map; s.vertexShader = 'attribute float camo; flat varying float vCamo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCamo = camo;');
     s.fragmentShader = 'uniform sampler2D camoMap; flat varying float vCamo;\n' + camoGLSL() + s.fragmentShader.replace('/*tint*/', `if (vCamo > .5) { vec3 w = pow(abs(normalize(vN0 + 1e-5)), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = vO * 1.75; if (vCamo > 2.5) { int i = int(vCamo + .5); diffuseColor.rgb *= camoAt(q.zy, i) * w.x + camoAt(q.xz, i) * w.y + camoAt(q.xy, i) * w.z; } else { vec3 m = texture2D(camoMap, q.zy).rgb * w.x + texture2D(camoMap, q.xz).rgb * w.y + texture2D(camoMap, q.xy).rgb * w.z;
       bool g = vCamo > 1.5; vec3 c = g ? vec3(.62, .66, .34) : vec3(.5, .56, .62); c = mix(c, g ? vec3(.26, .3, .13) : vec3(.2, .25, .3), m.r); c = mix(c, g ? vec3(.36, .2, .1) : vec3(.09, .11, .14), m.g); c = mix(c, g ? vec3(.055, .05, .035) : vec3(.86, .92, .96), m.b); diffuseColor.rgb *= c * 1.35; } }\n`);

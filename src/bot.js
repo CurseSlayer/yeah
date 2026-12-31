@@ -18,7 +18,7 @@ export class Bot {
     return false;
   }
   // At night only what is close, or lit, or firing, gives itself away
-  dim(o) { const g = this.game; if (!g.dark) return g.wet ? .8 : 1; const i = o.gun; return i?.def.torch && i.lit || o.ride?.v.lights || g.time - (o.lastShot ?? -9) < 1.4 ? .9 : o.cig ? .5 : .34 + Math.min(.14, o.vel.length() * .03); }
+  dim(o) { const g = this.game; if (!g.dark) return g.wet ? .8 : 1; if (g.tools.flares.length && g.tools.lit(o.pos())) return .85; const i = o.gun; return i?.def.torch && i.lit || o.ride?.v.lights || g.time - (o.lastShot ?? -9) < 1.4 ? .9 : o.cig ? .5 : .34 + Math.min(.14, o.vel.length() * .03); }
   get range() { return this.game.war ? 92 : 48; }
   // On the mounted gun, or just along for the ride. Out again when the driver has gone
   riding(dt) {

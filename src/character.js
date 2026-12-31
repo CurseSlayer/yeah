@@ -1,6 +1,8 @@
 // A person: 15 rigid bodies held together by joints and held up by "muscles" that chase IK poses.
 // Nothing here is a canned animation. Lose balance, blood or a leg and the pose falls apart by itself.
 import * as THREE from 'three';
+import { mark, spatter as fleck, linen } from './soak.js';
+import { FLARE } from './tools.js';
 import { RAPIER, V, Q, grp, STATIC, PROP, HULL, SMALL, freeBit, clamp, lerp, smooth, rand, angDiff, ik2 } from './physics.js';
 import { camoTag, dice, buildSegments, buildFingers, bodyMat, outfit, stump, strap, trim, pressHair, unjoin } from './charmesh.js';
 import { hatKit } from './uniforms.js';
@@ -65,7 +67,7 @@ const other = h => (h === 'R' ? 'L' : 'R');
 const fx1 = (c, T) => c.game.fx.drop(c.at(T.part, T.p.x, T.p.y, T.p.z), V(), 1);
 const notLimp = c => c.state === 'up' || !c.limpOn;
 
-export const rounds = d => (d.rocket ? 'rockets' : d.launch ? 'grenades' : d.round === 'shell' ? 'shells' : 'cartridges');
+export const rounds = d => (d.rocket ? 'rockets' : d.nade === 'flare' ? 'flares' : d.taser ? 'dart cartridges' : d.launch ? 'grenades' : d.round === 'shell' ? 'shells' : 'cartridges');
 export class Character {
   constructor(game, { idx, team, pos, yaw = 0, name = 'someone', remote = false, seed, cm, build, vest, helm, uni = 0, job = '' }) {
     Object.assign(this, { game, idx, team, name, yaw, remote, pitch: 0, bodyYaw: yaw, alive: true, state: 'up', rise: 1, balance: 1, ko: 0, stagger: 0, wounds: [], severed: new Set(), tone: 0, fade: .4, limpOn: false, downT: 0, aid: null });
@@ -157,7 +159,7 @@ export class Character {
   get burden() { return VESTS[this.vest.lv].kg + HELMS[this.helm.lv].kg; }
   // Everything being carried, in kilos: clothes and boots, armour, guns, and cartridges by the weight of their bullets
   get load() {
-    if (this.game.time < (this.loadT || 0)) return this.loadV; this.loadT = this.game.time + .6; let k = 3.4 + this.burden; for (const i of [this.hands.R.item, this.hands.L.item, ...Object.values(this.slots || {})]) k += i?.def?.weight || 0; const each = t => ((ROUNDS[GUNS[t]?.load]?.g || 30) * (GUNS[t]?.pellets || 1) * 1.9 + 3) / 1000;
+    if (this.game.time < (this.loadT || 0)) return this.loadV; this.loadT = this.game.time + .6; let k = 3.4 + (this.sogged || 0) * 3.2 + this.burden; for (const i of [this.hands.R.item, this.hands.L.item, ...Object.values(this.slots || {})]) k += i?.def?.weight || 0; const each = t => ((ROUNDS[GUNS[t]?.load]?.g || 30) * (GUNS[t]?.pellets || 1) * 1.9 + 3) / 1000;
     for (const t in this.spare) for (const n of this.spare[t] || []) k += n * each(t) + .12; for (const t in this.loose) k += (this.loose[t] || 0) * each(t); return (this.loadV = k);
   }
   get pace() { return (.8 + .2 * this.len) * (1 - Math.max(0, this.fat) * .13) * clamp(1.03 - .52 * this.load / this.kg, .6, 1); }
@@ -480,11 +482,11 @@ export class Character {
       ox += sp * .02; oy -= sp * .1; oz += sp * .05; rx = -sp * .55; ry = sp * (d.two ? .95 : .2);
       const busy = this.acts.length ? 1 : 0; this.busyV = lerp(this.busyV || 0, busy, dt * 8);
       rx += this.busyV * .28; rz = this.busyV * .35; oy += this.busyV * .05; oz += this.busyV * .02;
-      const sw = (.0045 + (two ? 0 : d.two ? .02 : .006) + (this.hp['arm' + s] < 25 ? .02 : 0) + (1 - this.body.consc) * .03 + Math.min(.02, this.pain * .014) + this.body.adren * .003 + Math.min(.012, this.supp * .009)) * (this.settled > 0 ? .82 : 1) * (1 - this.steady * .78) * (this.wind < .25 ? 1.7 : 1) * (1 - A * .45) * (this.crouchV > .5 ? .7 : 1) * lerp(d.hold || 1, 1, A);
+      const sw = (.0045 + (two ? 0 : d.two ? .02 : .006) + (this.hp['arm' + s] < 25 ? .02 : 0) + (1 - this.body.consc) * .03 + Math.min(.02, this.pain * .014) + this.body.adren * .003 + Math.min(.012, this.supp * .009)) * (this.settled > 0 ? .82 : 1) * (1 - this.steady * .78) * (this.wind < .25 ? 1.7 : 1) * (1 - A * .45) * (this.crouchV > .5 ? .7 : 1) * lerp(d.hold || 1, d.calm || 1, A);
       rx += (Math.sin(n * 1.3) + Math.sin(n * 2.9) * .5) * sw; ry += (Math.cos(n * 1.1) + Math.sin(n * 2.3) * .5) * sw;
       { const j = this.jolt; if (j > .01) { rx -= .3 * j; ry += this.joltS * .22 * j; oy -= .07 * j; } }
       const grip = two ? 1 : d.two ? .42 : .75; kq = (d.weight > 3 ? 15 : d.weight > 2 ? 17 : 21) * lerp(.7, 1, grip); a = .3 * grip + .08;
-      rz -= this.leanV * .3;
+      rz -= this.leanV * .3; if (it.stabT !== undefined) { const u = it.stabT, w = smooth(u / .24), k = smooth((u - .24) / .2), b = smooth((u - .66) / .34); oz += lerp(lerp(.1 * w, -.36, k), 0, b); oy += lerp(lerp(0, .1, k), 0, b); ox = lerp(ox, lerp(.05, ox, b), k); rx = lerp(lerp(rx, -.02, w), rx, b); kp = 27; kq = 24; a = .6; }
       if (d.melee) { // carried upright, wound back over the shoulder, then brought down hard
         ox = d.two ? .1 : .19; oy = d.two ? -.36 : -.25; oz = -.36; rx = -.4 + sp * .5; ry = 0; rz = d.two ? .55 : .12; const u = it.sw; if (u !== undefined) {
           const w = smooth(u / .4), k = smooth((u - .4) / .26), b = smooth((u - .78) / .22), stab = d.reach < .4; kp = 27; kq = 24; a = .62;
@@ -791,7 +793,7 @@ export class Character {
   say(t) { if (this.isPlayer) this.game.hud.toast(t); }
 
   gunStep(g, h, dt) {
-    const d = g.def; g.cool = Math.max(0, g.cool - dt);
+    const d = g.def; g.cool = Math.max(0, g.cool - dt); if (g.stabT !== undefined) { this.game.tools.thrust(this, g, dt); h.edge = false; return; }
     if (h.blockUntilUp) { if (!h.down) h.blockUntilUp = false; h.edge = false; return; }
     if (d.melee) return this.swing(g, h, dt); if (d.tool) return this.toolStep(g, h, dt);
     if (d.burst && h.edge && h.down && g.cool <= 0) g.left = d.burst; const trig = g.left > 0 || h.down && (g.fireAuto || h.edge); if (this.ko > 0 || this.surrender || !g.chambered) g.left = 0;
@@ -848,7 +850,7 @@ export class Character {
     const d = g.def, q = Q().copy(g.body.rotation()), dir = V(0, 0, -1).applyQuaternion(q), mz = g.world(d.muzzle), game = this.game;
     // Do not let the barrel shoot through a wall it is poking into
     const inside = V().copy(g.body.translation()); const hit = game.phys.cast(inside, V().subVectors(mz, inside).normalize(), inside.distanceTo(mz), STATIC, null); const from = hit ? inside : mz;
-    const seed = (Math.random() * 65535) | 0; if (d.launch) { const n = new Item(game, 'nade', d.rocket ? 'rocket' : 'slug', from, q); n.owner = this; n.fuse = 4.5; n.live = 0; n.body.setLinvel(V().copy(dir).multiplyScalar(d.speed).add(this.vel), true); if (d.rocket) game.backblast(from, dir, this); } else spray(game, from, dir, d, this, seed, false, warp(g)); game.net?.shot(this, g, from, dir, seed);
+    const seed = (Math.random() * 65535) | 0; if (d.taser) game.tools.zap(this, g, from, dir); else if (d.launch) { const n = new Item(game, 'nade', d.nade || (d.rocket ? 'rocket' : 'slug'), from, q); n.owner = this; if (d.nade === 'flare') n.fuse = FLARE.pop; else { n.fuse = 4.5; n.live = 0; } n.body.setLinvel(V().copy(dir).multiplyScalar(d.speed).add(this.vel), true); if (d.rocket) game.backblast(from, dir, this); } else spray(game, from, dir, d, this, seed, false, warp(g)); game.net?.shot(this, g, from, dir, seed);
     g.cool = 60 / d.rpm; g.heat = Math.min(1, g.heat + .12); g.T = (g.T || 0) + (d.J || 0) * .75 / (Math.min(1.4, d.weight * .22) * 460); // about as much heat goes into the barrel as goes out with the bullet
     const rest = d.bipod && this.adsV > .5 && (this.crouchV > .6 || this.state === 'down') ? .38 : this.rest ? .6 : 1, loose = (g.two ? 1 : d.two ? 2.3 : this.adsV > .5 ? .8 : 1.25) * rest;
     const back = V().copy(dir).multiplyScalar(-d.recoil * loose), right = V(1, 0, 0).applyQuaternion(q);
@@ -857,8 +859,8 @@ export class Character {
     this.parts.chest.v.addScaledVector(back, .22); this.parts.chest.w.addScaledVector(right, d.recoil * .5); this.climb = Math.min(2, this.climb + d.recoil * .5);
     if (this.isPlayer) { this.pitch += d.climb * .0011 * loose; this.yaw += rand(-1, 1) * d.climb * .0005 * loose; }
     g.boltT = d.pump || d.brk ? 0 : 1; g.chambered = false;
-    if (d.brk) { g.mag--; g.spentN++; g.chambered = g.mag > 0; } else if (d.pump) g.spent = true; else { game.fx.casing(g); if (g.hasMag && g.mag > 0) { g.mag--; g.chambered = true; } else g.boltT = 1; if (!this.far) this.choke(g); }
-    this.kickUp(g, mz, dir); if (!d.quiet) game.eyes.flash(from, .16 * (d.att?.[1] ? .4 : 1)); game.fx.muzzle(from, dir, d); game.audio.at(d.sound, mz, 1, { rate: d.rate }); game.noise(this, mz, 38 * (d.loud || 1)); game.ears(mz, 163 + 30 * Math.log10(d.loud || 1)); this.lastShot = game.time; this.shots = (this.shots || 0) + 1;
+    if (d.brk) { g.mag--; g.spentN++; g.chambered = g.mag > 0; } else if (d.pump) g.spent = true; else { if (!d.taser) game.fx.casing(g); if (g.hasMag && g.mag > 0) { g.mag--; g.chambered = true; } else g.boltT = 1; if (!this.far) this.choke(g); }
+    this.kickUp(g, mz, dir); if (!d.quiet && !d.taser) game.eyes.flash(from, .16 * Math.min(1.4, d.flash ?? 1)); if (!d.taser) game.fx.muzzle(from, dir, d); game.audio.at(d.sound, mz, 1, { rate: d.rate }); game.noise(this, mz, 38 * (d.loud || 1)); game.ears(mz, 163 + 30 * Math.log10(d.loud || 1)); this.lastShot = game.time; this.shots = (this.shots || 0) + 1;
   }
 
   tickHands(dt) { // winding up a throw
@@ -870,7 +872,7 @@ export class Character {
     if (!this.alive || this.cuffed || this.ride) return; if (this.state === 'down') { if (this.limpOn || this.conscious) this.limpOn = !this.limpOn; return; }
     if (!this.active) return; const sp = Math.hypot(this.vel.x, this.vel.z); if (sp > 2.8) { const f = V().copy(this.flat).multiplyScalar(1.5); f.y = 1.9; for (const p of this.list) { p.body.setLinvel(V().copy(p.body.linvel()).add(f), true); p.v.add(f); } } this.limpOn = true; this.fade = .28; this.fall(0, true);
   }
-  kick() { if (this.far) return; if (this.ride || this.kickT > 0 || this.state !== 'up' || !this.active || this.legsOut || this.aid) return; this.kickT = .5; this.kicked = false; this.game.audio.at('whoosh', this.pos(), .4); }
+  kick() { if (this.far) return; if (this.ride || this.kickT > 0 || this.state !== 'up' || !this.active || this.legsOut || this.aid) return; if (this.game.tools.stab(this)) return; this.kickT = .5; this.kicked = false; this.game.audio.at('whoosh', this.pos(), .4); }
   landKick() {
     const o = V(), dir = V(); const seen = new Set();
     for (const [h, sp] of [[.05, 0], [-.35, 0], [-.7, 0], [-.92, 0], [-.35, .3], [-.35, -.3], [-.7, .3], [-.7, -.3], [-.92, .22], [-.92, -.22], [-.92, .55], [-.92, -.55]]) {
@@ -931,7 +933,7 @@ export class Character {
       } if (g.slot === 'helm' && this.helm.hp <= 0) this.shed('helm', V().copy(dir).multiplyScalar(2.4).add({ x: 0, y: 2.2, z: 0 })); if (g.stop) { this.game.onHit?.(this, info.owner); return 'stop'; }
     }
     if (!S.in) fx.blood(at, V().copy(dir).negate(), S.W ? 3 + cavity(S.W.cm[0]) * .05 : 5 + d * .12, S.W ? 1.5 : 2.2);
-    this.stain(p, at, .05 + d * .0006); this.wreck(part, local, ld, d, kind, at, dir, S);
+    this.stain(p, at, .035 + d * .0005); if (S.out && !info.blade) { const L = this.chord(p, at, dir), out = V().copy(at).addScaledVector(dir, L); this.stain(p, out, .055 + d * .0007); fleck(this.game, out, dir, 5, 2.6, .35, this); } if (d > 9) fleck(this.game, V().copy(at).addScaledVector(dir, -.03), V().copy(dir).negate(), info.pellet ? 2 : 5, 1.5, .5, this); this.wreck(part, local, ld, d, kind, at, dir, S);
     if (p.attached) {
       this.dmgBy = info.owner || this.dmgBy; this.dmgAt = this.game.time; const flat = V(local.x / p.sc.x * 1.05, local.y / p.sc.y, local.z / p.sc.z * 1.05);
       const deep = (info.blade ? .16 : S.deep) / (this.len * girth(part, this.fat)), got = this.alive && !this.immortal ? this.body.strike(part, flat.addScaledVector(ld, info.quiet && !info.round ? -.1 : 0), ld, d, deep, S.most) : { jet: 0 }; if (info.tell) info.tell.hits = got.hits || this.inWay(part, local, ld, d, deep, S.most);
@@ -1038,7 +1040,7 @@ export class Character {
   hitLook(part, at, dir, dmg, by, kind = 0, pen = 1, round, v, info = {}) {
     const p = this.parts[part], fx = this.game.fx, [local, ld] = this.into(p, at, dir), S = this.shot(p, local, ld, at, dir, dmg, kind, pen, round, v, false, info), g = S.g; dmg = S.d; if (info.tell && !g?.stop) info.tell.hits = this.inWay(part, local, ld, dmg, S.deep / (this.len * girth(part, this.fat)), S.most); if (this.face) this.face.wince = Math.min(1, .5 + dmg * .012); this.game.onHit?.(this, by);
     if (g) { this.armorLook(g, local, ld, at, dir, dmg, g.stop); if (g.stop) return 'stop'; }
-    if (!S.in) fx.blood(at, V().copy(dir).negate(), S.W ? 3 + cavity(S.W.cm[0]) * .05 : 5 + dmg * .12, S.W ? 1.5 : 2.2); this.stain(p, at, .05 + dmg * .0006); this.wreck(part, local, ld, dmg, kind, at, dir, S);
+    if (!S.in) fx.blood(at, V().copy(dir).negate(), S.W ? 3 + cavity(S.W.cm[0]) * .05 : 5 + dmg * .12, S.W ? 1.5 : 2.2); this.stain(p, at, .035 + dmg * .0005); if (S.out && kind !== 1) this.stain(p, V().copy(at).addScaledVector(dir, this.chord(p, at, dir)), .055 + dmg * .0007); this.wreck(part, local, ld, dmg, kind, at, dir, S);
     if (p.attached && !this.wounds.some(w => w.part === part && w.p.distanceTo(local) < .12)) { const w = { part, p: local, rate: dmg * .008, n: ld.negate() }; this.wounds.push(w); this.squirt(w, dmg, { blade: kind === 1 }); } return S.out;
   }
   // Fists leave bruises and black eyes, a steel pipe leaves a dent
@@ -1046,13 +1048,8 @@ export class Character {
     const p = this.parts[part], [l, ld] = this.into(p, at, dir), G = this.game; if (this.face) this.face.wince = Math.min(1, .5 + dmg * .03); if (part === 'head' && dmg > 8) G.fx.blood(at, dir, 5, 2); if (!G.gore) return;
     if (part === 'head' && dmg > 20) this.wreck(part, l, ld, dmg, 3, at, dir); const P = skin(p.mesh.geometry, V().copy(l).addScaledVector(ld, -.3), ld); if (!P) return; bruise(p.mesh.geometry, P, ld, .03 + dmg * .0008, clamp(dmg / 18, .3, 1)); if (part === 'head' && this.face) this.face.struck(V(P.x / p.sc.x, P.y / p.sc.y, P.z / p.sc.z), ld, .03, -.001, false, dmg * .03);
   }
-  // Blood soaks into the vertex colours around a point
-  stain(p, at, r) {
-    if (this.game.gore === 0) return;
-    const l = V().copy(at).sub(p.body.translation()).applyQuaternion(Q().copy(p.body.rotation()).invert()), gear = p.name === 'chest' ? this.gear?.vest : p.name === 'head' ? this.gear?.helm : null; for (const g of gear ? [p.mesh.geometry, gear.geometry] : [p.mesh.geometry]) { const pos = g.attributes.position, col = g.attributes.color; let ch = false;
-    for (let i = 0; i < pos.count; i++) { const dx = pos.getX(i) - l.x, dy = pos.getY(i) - l.y, dz = pos.getZ(i) - l.z, k = 1 - Math.sqrt(dx * dx + (dy < 0 ? dy * dy * .45 : dy * dy * 1.4) + dz * dz) / r; if (k > 0) { const a = Math.min(.92, k * 1.6); col.setXYZ(i, lerp(col.getX(i), .07, a), lerp(col.getY(i), .003, a), lerp(col.getZ(i), .003, a)); if (g.wet) g.wet[i] = 1; ch = true; } }
-    if (ch) col.needsUpdate = true; }
-  }
+  // Blood soaks into whatever is worn there, and into the sleeve or the trouser leg next to it (soak.js)
+  stain(p, at, r, k = 1) { if (this.game.gore && !(this.far && this.game.chars.length > 14 && Math.random() < .5)) mark(this, p, at, r, k); }
   sever(part, dir, by) { if (this.far) this.real();
     const p = this.parts[part]; if (!p.attached || !p.joint || this.immortal && part === 'head' || this.game.gore < 2) return false;
     this.game.phys.world.removeImpulseJoint(p.joint, true); p.joint = null; this.severLook(p, dir);
@@ -1093,7 +1090,7 @@ export class Character {
   }
   // Small things a body does by itself
   nature(dt) {
-    const G = this.game, B = this.body, chest = this.parts.chest; if (this.far || !dt) return; const near = chest.p.distanceTo(G.cam.position) < 30;
+    const G = this.game, B = this.body, chest = this.parts.chest; if (this.far || !dt) return; const near = chest.p.distanceTo(G.cam.position) < 30; if (near) linen(this, dt);
     if ((this.restT = (this.restT || 0) - dt) < 0) { this.restT = .16; const g = this.gun; this.rest = !!g && !g.def.melee && !g.def.tool && this.adsV > .5 && this.vel.lengthSq() < .4 && this.propped(g); }
     if (this.awakeWas && !B.awake && !B.cut && B.para < 2 && B.organs.stem > .4 && B.conc > .45 && !this.remote && Math.random() < .6) this.stiff = rand(1.6, 4); this.awakeWas = B.awake; // knocked out by a blow to the head, the arms go stiff for some seconds
     this.stiff = Math.max(0, (this.stiff || 0) - dt);
@@ -1147,7 +1144,7 @@ export class Character {
     this.drip -= dt * Math.min(9, 1.1 + rate * 4);
     if (this.drip <= 0) {
       this.drip = rand(.7, 1.2); const live = this.wounds.filter(w => !w.done && w.flow !== 0), w = live[(Math.random() * live.length) | 0]; if (!w) return; const at = this.at(w.part, w.p.x, w.p.y, w.p.z), p = this.parts[w.part];
-      fx.drop(at, V(rand(-.3, .3), 0, rand(-.3, .3)).add(this.vel), w.rate * 3); this.stain(p, at, Math.min(.2, .05 + (w.soak = (w.soak || 0) + .006)));
+      fx.drop(at, V(rand(-.3, .3), 0, rand(-.3, .3)).add(this.vel), w.rate * 3); this.stain(p, at, Math.min(w.rate > .5 ? .27 : .15, .045 + (w.soak = (w.soak || 0) + .0045)), .95);
       if (this.state === 'down' && this.vel2() < .6) fx.pool(at, Math.min(.95, .16 + (w.pool = (w.pool || 0) + .035 * Math.min(2, w.rate * 3))), w);
     }
     if (near && (this.runT = (this.runT || 0) - dt) <= 0) { this.runT = .16; this.trickle(); }
@@ -1229,8 +1226,9 @@ export class Character {
 export const warp = g => 1 + clamp(((g.T || 0) - 110) / 160, 0, 1.6);
 export function spray(game, from, dir, d, owner, seed, ghost, wide = 1) {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2147483648 - 1; };
+  const flat = d.flat && V().crossVectors(dir, Y).normalize(), rise = flat && V().crossVectors(flat, dir), aim = (u, v, w) => (flat ? V().copy(dir).addScaledVector(flat, u * 1.9).addScaledVector(rise, v * .4) : V().copy(dir).add({ x: u, y: v, z: w })).normalize(); // a duckbill lays the shot out in a flat sheet
   const tell = !ghost && owner && owner === game.player ? { n: 0, J: 0 } : null, w = d.spread * wide; // no two charges burn quite the same: speeds differ by a few metres a second
-  for (let i = 0; i < (d.pellets || 1); i++) game.shots.spawn(from, V().copy(dir).add({ x: rnd() * w, y: rnd() * w, z: rnd() * w }).normalize(), d, owner, ghost, tell, 1 + rnd() * .009);
+  for (let i = 0; i < (d.pellets || 1); i++) game.shots.spawn(from, aim(rnd() * w, rnd() * w, rnd() * w), d, owner, ghost, tell, 1 + rnd() * .009);
 }
 const CALM = { pain: 0, fear: 0, effort: 0, daze: 0 };
 const limbs = new Set(['armR', 'armL', 'legR', 'legL']);

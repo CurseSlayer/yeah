@@ -61,7 +61,7 @@ export function muzzle(k, kind, z, y, r = .012) { // the end of the barrel, z is
   k.of(PLAIN).cyl(r * .52, .0016, HOLE, 0, y, z - .0002, r * .52, 12).of();
 }
 // Magazines. The top of each is where it meets the gun; bend is how much it curves forward over its length
-export function magazine(k, c, { len = .15, d = .056, w = .023, bend = .03, tilt = 0, ribs = 3, floor = DARK, n = 8, top = .016 } = {}) {
+export function magazine(k, c, { len = .15, d = .056, w = .023, bend = .03, tilt = 0, ribs = 3, floor = DARK, n = 8, top = .042 } = {}) {
   const P = [], Q = []; for (let i = 0; i <= n; i++) { const t = i / n, y = top - (len + top) * t, z = -tilt * (top - y) - bend * t * t, s = -(tilt + 2 * bend * t / (len + top)), l = Math.hypot(1, s), dz = d / 2 / l, dy = -dz * -s; P.push([z - dz, y - dy * -1 * 0 + (s * dz) * -1]); Q.push([z + dz, y + (s * dz)]); }
   k.side([...P, ...Q.reverse()], w, c); const seg = (t, back) => { const y = top - (len + top) * t, z = -tilt * (top - y) - bend * t * t; return [z + back, y]; };
   for (let r = 0; r < ribs; r++) { const u = (r - (ribs - 1) / 2) * d * .27, L = [], R = []; for (let i = 0; i <= 6; i++) { const [z, y] = seg(.24 + i / 6 * .66, u); L.push([z - .0024, y]); R.push([z + .0024, y]); } k.side([...L, ...R.reverse()], w + .0024, c); }

@@ -48,6 +48,7 @@ const SKINS = `
   else { vec4 a=tri(vO*2.3,w), b=tri(vO*11.,w); c*=.84+.22*a.a+.12*b.r; c=mix(c,c*1.35+.01,edge*.3); gRough=.66+.12*b.r; gH=(b.r-.5)*.0002; }
   if(k==4.||k==5.||k==6.){ gRough=mix(gRough,.16,wet*.85); c=mix(c,c*vec3(.8,.45,.45),wet*.4); }
   diffuseColor.rgb=max(c,0.); }
+/*after*/
 `;
 // Patch a standard material. more(s) can add to the shader afterwards
 export function surfaced(mat, more) {
@@ -58,5 +59,5 @@ export function surfaced(mat, more) {
       // Light goes a little way into skin and comes out red
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n if(gK==5.){ float l=dot(reflectedLight.directDiffuse,vec3(.33)); float lit=dot(diffuseColor.rgb,vec3(.33)); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.5,.1,.05)*l*(1.-smoothstep(.0,lit+.05,l))*.6; }');
     more?.(s);
-  }; mat.customProgramCacheKey = () => 'surf' + (more ? more.toString().length : 0) + (one ? 'x' : ''); return mat;
+  }; mat.customProgramCacheKey = () => 'surf' + (more ? more.toString().length + more.name : 0) + (one ? 'x' : ''); return mat;
 }

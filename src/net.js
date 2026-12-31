@@ -70,7 +70,7 @@ export class Net {
       this.making = { id: r.id, own: peer.n, claimN: r.claim }; try { it = new Item(this.game, r.kind, type, r.p, r.q, r.kind === 'gun' || r.kind === 'mag' ? decode(r.att) : undefined); } finally { this.making = null; }
     } else if (it.own !== peer.n) { const d = r.claim - it.claimN & 255; if (!(d > 0 && d < 128 || d === 0 && peer.n < it.own)) return; it.own = peer.n; it.track = null; if (it.holder && !it.holder.remote) this.free(it); }
     it.claimN = r.claim; it.seen = this.simT; if (it.veh) it.lights = !!r.dark;
-    if (r.kind === 'gun') { if (it.code !== (r.att & 0x1fff)) it.refit(decode(r.att)); it.lit = !r.dark; it.mag = r.mag; it.hasMag = r.hasMag; it.chambered = r.chambered; it.open = r.open; } else if (r.kind === 'mag') it.rounds = r.mag; else if (r.kind === 'armor') it.hp = r.mag / 10;
+    if (r.kind === 'gun') { if (it.code !== (r.att & 0xffff)) it.refit(decode(r.att)); it.lit = !r.dark; it.mag = r.mag; it.hasMag = r.hasMag; it.chambered = r.chambered; it.open = r.open; } else if (r.kind === 'mag') it.rounds = r.mag; else if (r.kind === 'armor') it.hp = r.mag / 10;
     if (r.stowed) { if (!it.stowed || it.wearer !== c) { this.free(it); c.mount(it); } return; }
     if (it.stowed) this.free(it);
     if (r.held) { const s = r.left ? 'L' : 'R'; if (it.holder !== c || it.hand !== s) { this.free(it); if (c.hands[s].item) this.free(c.hands[s].item); it.hold(c, s); c.hands[s].item = it; it.track = null; it.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); } } else if (it.holder) { this.free(it); it.track = null; }
@@ -128,6 +128,8 @@ export class Net {
       case 'flag': { const f = G.battle.flags[a[0]]; if (f && G.war) { f.own = num(1) ? 1 : 0; G.battle.said(f, f.own); } return; }
       case 'boom': G.boomAt(P(0), this.char(a[3]), clamp(num(4) || 1, .5, 1.6)); return;
       case 'smoke': G.gadgets.puffOut(P(0), true); return;
+      case 'flare': G.tools.light(P(0), true); return;
+      case 'zap': { const c = this.char(a[0]), by = this.char(a[1]); if (mine(c) && by?.own === peer.n && by.pos().distanceTo(c.pos()) < 10) G.tools.shock(c, by); return; }
       case 'mortar': G.gadgets.told(num(0) ? 1 : 0, P(1), num(4)); return;
       case 'cig': { const c = this.char(a[0]); if (c?.own === peer.n && c.remote) G.gadgets.smoke(c, !!a[1], true); return; }
       case 'die': { const c = this.char(a[0]); if (!c || c.own !== peer.n || c.mourned) return; c.alive = false; c.deadT ??= c.t; c.cause = clip(a[2], 8); G.onDeath(c, this.char(a[1]), true); return; }
