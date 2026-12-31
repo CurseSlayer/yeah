@@ -47,7 +47,7 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | --- | --- |
 | LMB / RMB | Right hand / left hand. With a weapon: fire or swing, or aim if the hand is on the foregrip. Empty: tap to punch, hold to reach and grab. Holding something: hold and release to throw |
 | R | Magazine out, new one, in. Hold to do the whole reload |
-| F | Rack the action, pump, work the bolt or lever, close the gun |
+| F | Rack the action, pump, work the bolt or lever, close the gun, clear a jam |
 | 1, 2, 3, 4, 5 | Long gun, pistol, blade, grenade, smoke grenade |
 | X, N, B | Swap hands, drop, single or automatic fire |
 | L | Laser and torch on or off |
@@ -187,6 +187,9 @@ The numbers are tuned for a game. This is not medical advice.
 - **Running** tires you, and faster under heavy armour. Out of breath you run slowly and aim badly until you have rested.
 - **Faces** show pain, fear, effort, a knock on the head, blood loss and death. Eyes swell shut, and blood comes up from a punctured lung.
 - **Wounds** change the body's shape: bullets leave a round, scraped hole going in and a torn one coming out. Look into it and you see what lies there: skin, fat, muscle running along the limb, one bone in an upper arm or thigh and two in a forearm or shin, ribs in the chest, gut in the belly. A shot skull cracks and opens where the round came out and otherwise keeps its shape; only clubs, boots and blasts cave it in. The size of each comes from the joules the round left on its way. Heads, arms, legs, hands and ribs can be broken right in and stay on. They come off only when far more than that arrives at once: a 12.7 round through the neck or a limb, a bomb going off within arm's length, or several blows of the axe. No single shot to the head from any gun takes it off. Now and then an arm or a leg is left **hanging by a thread**, a strip of skin and a few sinews: it swings, it is no use, it bleeds badly, and another hit or a good pull has it off. **Options** has a setting for less gore, or none.
+- **Pieces of a head** can be shot away while the rest keeps its shape. Every place on a skull remembers the joules let loose in it, and at about 1,500 that part breaks off: one 7.6 mm or 12.7 round, two 5.6 mm, close buckshot, or four or five pistol rounds in the same spot. Rounds spread round the head do not add up. The opening shows jagged bone with loose splinters, and what is left inside, and how much of the brain went with it decides whether somebody can still be saved.
+- **Broken bone** is jagged wherever it shows: at the ends of lost limbs, in deep wounds and round a skull.
+- **Grenades** take hands, feet, arms and legs off within about a metre, the nearest first, and leave others hanging. Lying down or a step or two back makes all the difference.
 - **Being hit** makes people jerk away from the shot and lose their aim. A moment later the free hand goes to the wound, which slows the bleeding but takes that hand off the gun. Open arteries spurt with the heartbeat, weaker as the blood runs low.
 - **Armour** has a strength in joules, see below, and every hit takes some of it away. The blocks next to your body show roughly how many are left. A stopped round still hurts, and two in the same spot get through sooner. Pick up a vest or helmet to wear it; the old one drops.
 
@@ -200,6 +203,14 @@ The numbers are tuned for a game. This is not medical advice.
 | Visor helmet | The same and a little more, face too | 4 | 3.4 kg |
 
 Glancing or weak hits use up less than a whole one, and hard ones more. The hits are for the kind of round the piece was made for.
+
+## Small things that make it real
+
+- **Eyes** need some seconds to get used to the dark when you go indoors, and a moment to get used to the sun when you come out. At night a muzzle flash or an explosion spoils your night sight for a while. **Eyes get used to light and dark** under **Options** turns this off.
+- **Blood** dries and darkens in a minute and a half. Until then it is slippery to run on. Rain washes it away, and somebody bleeding who is dragged or crawls leaves a smear.
+- **Knocked out** by a blow to the head, people's arms go stiff for a few seconds. A person whose heart has stopped may still gasp now and then. That is not breathing: they need help.
+- **Cold air** shows everybody's breath, which can give a hiding place away.
+- **Firing** close to dry ground throws up dust.
 
 ## The arithmetic of a shot
 
@@ -268,6 +279,12 @@ Most guns take attachments, chosen on the **Guns** page or from the sandbox's sp
 
 Sights work like real ones. The dot of a red dot or holographic sight stays on the target even when your eye is off centre. Only the glass of a scope magnifies, and it goes dark at the edge when your eye is out of line.
 
+**Jams.** Now and then a self-loading gun fails to feed. A clean, cool one does it about once in 2,500 rounds. A barrel at 300 °C, soot, a swim in the river, or holding a rifle in one hand make it far more likely. `F` or `R` clears it. Revolvers and anything you pump or work by hand never jam. **Guns jamming** under **Options** can be set to never, rarely or more often, and bots have the same trouble.
+
+**Tracers.** One round in four from a machine gun's belt or drum glows, and so do the last three in a rifle magazine, which tells you it is nearly empty.
+
+**A rest.** Lay the gun on a wall, a sandbag or a window sill while aiming and it sways and kicks less.
+
 There are also a kitchen knife, a steel pipe and a fire axe, and in the sandbox a tractor beam that carries and freezes things.
 
 ## Bots
@@ -292,7 +309,7 @@ Time can only be slowed when you play alone. Online the corner x-ray still works
 
 - `src/character.js`: 15 jointed rigid bodies per person. Two-bone IK gives each limb a target pose and limited "muscles" chase it, so bumps, recoil and wounds all disturb it. When the muscles let go, the same body becomes a ragdoll with joint limits and drag. Also stepping, balance, hands, reloading and first aid.
 - `src/health.js`: organs, arteries, blood, breath, pain, consciousness and medicine.
-- `src/charmesh.js`, `src/face.js`, `src/wounds.js`, `src/armor.js`: what people look like, their expressions, the damage done to them, and what they wear.
+- `src/charmesh.js`, `src/face.js`, `src/wounds.js`, `src/breach.js`, `src/bone.js`, `src/armor.js`: what people look like, their expressions, the damage done to them, and what they wear.
 - `src/attach.js`, `src/bench.js`: gun attachments, and the menu pages for guns and bodies.
 - `src/sandbox.js`, `src/medic.js`, `src/icons.js`: the spawn menu, the body screen, and the pictures in them.
 - `src/items.js`: guns, magazines, balls, grenades, and bullets with travel time, ricochet and penetration.

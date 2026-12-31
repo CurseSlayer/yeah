@@ -34,7 +34,7 @@ export class FX {
     this.splats = [splatTex(1), splatTex(2)].map(t => ({ m: inst(plane, wet(t), 520, true), i: 0, n: 520 })); this.splats.forEach(s => (s.m.receiveShadow = true));
     this.pools = { m: inst(plane, wet(splatTex(0)), 60, true), i: 0, n: 60, list: [] }; this.pools.m.receiveShadow = true;
     this.holes = new Holes(game); this.runs = { m: inst(plane, wet(runTex()), 150, true), i: 0, n: 150, list: [] };
-    this.bitM = inst(new THREE.TetrahedronGeometry(1), new THREE.MeshStandardMaterial({ roughness: .8, flatShading: true }), 260, true); this.bitM.castShadow = false; this.chips = []; this.bitI = 0;
+    this.bitM = inst(new THREE.TetrahedronGeometry(1), new THREE.MeshStandardMaterial({ roughness: .8, flatShading: true }), 260, true); this.bitM.castShadow = false; this.chips = []; this.plates = []; this.bitI = 0;
     this.dropM = inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#560405', roughness: .32 }), 900); this.drops = []; this.dropM.castShadow = false;
     const cs = new Kit(); cs.cyl(.0055, .036, '#c39a45', 0, 0, 0).cyl(.0062, .003, '#a07a30', 0, 0, .017);
     const cg = cs.geo(); this.caseM = inst(cg, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .8, roughness: .3 }), 90); this.cases = []; this.caseI = 0;
@@ -52,7 +52,7 @@ export class FX {
   }
 
   clear() {
-    this.holes.clear(); this.runs.list.length = this.chips.length = 0; for (let i = 0; i < 260; i++) this.bitM.setMatrixAt(i, HIDE); this.bitM.instanceMatrix.needsUpdate = true; for (const s of [...this.splats, this.pools, this.runs]) { for (let i = 0; i < s.n; i++) s.m.setMatrixAt(i, HIDE); s.m.instanceMatrix.needsUpdate = true; }
+    for (const s of this.plates) { s.m.removeFromParent(); s.m.geometry.dispose(); } this.plates.length = 0; this.holes.clear(); this.runs.list.length = this.chips.length = 0; for (let i = 0; i < 260; i++) this.bitM.setMatrixAt(i, HIDE); this.bitM.instanceMatrix.needsUpdate = true; for (const s of [...this.splats, this.pools, this.runs]) { for (let i = 0; i < s.n; i++) s.m.setMatrixAt(i, HIDE); s.m.instanceMatrix.needsUpdate = true; }
     this.pools.list.length = 0; this.drops.length = 0; this.cases.length = 0; this.pt.list.length = 0; this.wetSpots.length = 0;
     for (let i = 0; i < 90; i++) this.caseM.setMatrixAt(i, HIDE); this.caseM.instanceMatrix.needsUpdate = true;
   }
@@ -68,23 +68,28 @@ export class FX {
     const wall = Math.abs(n.y) < .5, set = this.splats[Math.random() * 2 | 0], flat = dir ? 1 / Math.max(.34, Math.abs(dir.dot(n))) : 1, lean = flat > 1.15;
     this.decal(set, p, n, size * rand(.8, 1.2), size * (lean ? flat * rand(.8, 1.1) : wall ? rand(1.1, 1.9) : rand(.8, 1.2)), col.set('#5e0406').multiplyScalar(rand(.55, 1)), lean ? dir : null);
     if (wall && size > .16 && n.y > -.3) for (let i = 0, k = Math.min(4, size * 9 * Math.random()); i < k; i++) this.run(v1.copy(p).add(v2.set(n.z, 0, -n.x).multiplyScalar(rand(-.3, .3) * size)), n, rand(.1, .2) + size * rand(.4, 1.6), rand(.006, .013));
-    if (!wall && size > .12) { this.wetSpots.push({ x: p.x, z: p.z, r: size * .4 }); if (this.wetSpots.length > 60) this.wetSpots.shift(); }
+    if (!wall && size > .12) { this.wetSpots.push({ x: p.x, z: p.z, r: size * .4, t: this.game.time }); if (this.wetSpots.length > 60) this.wetSpots.shift(); }
   }
   run(p, n, len, w) { if (this.game.gore < 2) return; const R = this.runs, i = R.i = (R.i + 1) % R.n; R.list = R.list.filter(r => r.i !== i); v2.copy(UP).addScaledVector(n, -n.y).normalize(); R.list.push({ i, p: V().copy(p).addScaledVector(n, .013), down: v2.clone().negate(), q: Q().setFromRotationMatrix(m4.makeBasis(v3.crossVectors(v2, n), v2, n)), len, l: .01, w, v: rand(.05, .16), wait: rand(.6) }); R.m.setColorAt(i, col.set('#4c0304').multiplyScalar(rand(.7, 1.1))); R.m.instanceColor.needsUpdate = true; }
   // Splinters of whatever was hit. They bounce, and then they stay for a while
   bits(at, dir, kind, n, v) {
     const B = BITS[kind]; if (!B || !this.game.gore && (kind === 'bone' || kind === 'meat')) return; if (at.distanceToSquared(this.game.cam.position) > 2500) return; for (let k = 0; k < n; k++) { const i = this.bitI = (this.bitI + 1) % 260, s = B[1] * rand(.45, 1.35); this.chips = this.chips.filter(c => c.i !== i); this.chips.push({ i, p: V(at.x, at.y, at.z), v: V(dir.x, dir.y, dir.z).multiplyScalar(v * rand(.25, 1.1)).add({ x: rand(-.45, .45) * v, y: rand(-.15, .6) * v, z: rand(-.45, .45) * v }), q: Q().setFromEuler(new THREE.Euler(rand(6), rand(6), rand(6))), w: V(rand(-22, 22), rand(-22, 22), rand(-22, 22)), s: V(s, s * B[2], s * .6), b: B[3], n: 0 }); this.bitM.setColorAt(i, col.set(B[0][Math.random() * B[0].length | 0])); } this.bitM.instanceColor.needsUpdate = true;
   }
+  // A whole piece of somebody, with its own shape. It tumbles, bounces a little, leaves a smear and lies there
+  shard(m, at, q, v) { m.position.copy(at); m.quaternion.copy(q); this.game.scene.add(m); this.plates.push({ m, v, w: V(rand(-13, 13), rand(-13, 13), rand(-13, 13)), n: 0, life: 6 }); if (this.plates.length > 26) { const s = this.plates.shift(); s.m.removeFromParent(); s.m.geometry.dispose(); } }
   pool(at, size, w) {
     if (this.game.gore === 0) return; let e = w.poolRef;
     if (!e || e.p.distanceTo(at) > .7) {
       const h = this.game.phys.cast(at, { x: 0, y: -1, z: 0 }, 1.2, STATIC); if (!h || h.n.y < .7) return;
-      e = w.poolRef = { p: V(at.x, at.y - h.t, at.z), n: h.n, s: .08, t: .1, rot: rand(6.28), ar: rand(.8, 1.25), i: (this.pools.i = (this.pools.i + 1) % 60) };
+      e = w.poolRef = { p: V(at.x, at.y - h.t, at.z), n: h.n, s: .08, t: .1, rot: rand(6.28), ar: rand(.8, 1.25), born: this.game.time, i: (this.pools.i = (this.pools.i + 1) % 60) };
       this.pools.list = this.pools.list.filter(o => o.i !== e.i); this.pools.list.push(e); this.pools.m.setColorAt(e.i, col.set('#4c0304')); this.pools.m.instanceColor.needsUpdate = true;
     }
-    e.t = Math.max(e.t, size * 1.9); this.wetSpots.push({ x: e.p.x, z: e.p.z, r: e.t * .4 }); if (this.wetSpots.length > 60) this.wetSpots.shift();
+    e.t = Math.max(e.t, size * 1.9); this.wetSpots.push({ x: e.p.x, z: e.p.z, r: e.t * .4, t: this.game.time }); if (this.wetSpots.length > 60) this.wetSpots.shift();
   }
-  isWet(p) { return this.wetSpots.some(w => (w.x - p.x) ** 2 + (w.z - p.z) ** 2 < w.r * w.r); }
+  // Where something that bled was dragged along the ground
+  smear(at, n, dir, w) { this.decal(this.splats[0], at, n, w * rand(.8, 1.2), .56, col.set('#4a0305').multiplyScalar(rand(.6, .95)), dir); }
+  // Blood dries in a minute and a half. After that it no longer slips or comes away on a boot
+  isWet(p) { return this.wetSpots.some(w => this.game.time - w.t < 90 && (w.x - p.x) ** 2 + (w.z - p.z) ** 2 < w.r * w.r); }
   footprint(p, yaw, k) { q1.setFromAxisAngle(UP, yaw).multiply(q2.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)); const set = this.splats[0], i = set.i = (set.i + 1) % set.n; m4.compose(v1.set(p.x, p.y - .032, p.z), q1, s1.set(.17, .42, 1)); set.m.setMatrixAt(i, m4); set.m.setColorAt(i, col.set('#4a0405').lerp(new THREE.Color('#6b5a50'), 1 - k)); set.m.instanceMatrix.needsUpdate = set.m.instanceColor.needsUpdate = true; }
 
   // One bead of a stream under pressure. src is the wound, so what lands gathers into its own puddle
@@ -129,7 +134,7 @@ export class FX {
     const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.round === 'shell' || g.def.shellGun ? 1.9 : g.def.speed > 600 ? 1.05 + (g.def.dmg > 60 ? .3 : 0) : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
   }
   // Flash and fireball, then earth thrown up in a column, a skirt of dust along the ground, and smoke that hangs about
-  explosion(p, big = 1) {
+  explosion(p, big = 1) { this.game.eyes.flash(p, 1.2 * big);
     const b = Math.sqrt(big); this.flashL.position.copy(p).y += .5; this.flashL.intensity = 190 * big; this.flashL.distance = 11 + 9 * big; const h = this.game.phys.cast(v2.copy(p).add({ x: 0, y: .2, z: 0 }), { x: 0, y: -1, z: 0 }, 1.8, STATIC), soil = this.game.post?.war && h ? '#4d4030' : '#6f695f';
     for (let i = 0; i < 16; i++) this.particle(p, V(rand(-5, 5), rand(1, 6), rand(-5, 5)).multiplyScalar(b), .6 * b, rand(1.1, 1.9) * b, rand(.09, .26), i % 2 ? '#ffb347' : '#ffd890', .95, 4); for (let i = 0; i < 9; i++) this.particle(p, V(rand(-2, 2), rand(2, 5), rand(-2, 2)), .7 * b, rand(1.4, 2.2) * b, rand(.3, .6), '#d9571c', .55, 3, 1);
     for (let i = 0; i < 22 * b; i++) { const a = rand(6.283), s = rand(.4, 2.2); this.particle(p, V(Math.cos(a) * s, rand(5, 13) * b, Math.sin(a) * s), .25, rand(.7, 1.5) * b, rand(.7, 1.5), i % 3 ? soil : '#2f2a22', .8, 1.7, -7); } // the column
@@ -149,6 +154,7 @@ export class FX {
     }
     const blur = .06 + .94 * Math.min(1, this.game.cine.k * 1.4); for (let i = 0; i < Math.max(this.drops.length, this.lastDrops || 0); i++) { const d = this.drops[i]; if (!d) { this.dropM.setMatrixAt(i, HIDE); continue; } const L = d.v.length() || 1; q1.setFromUnitVectors(UP, v1.copy(d.v).divideScalar(L)); this.dropM.setMatrixAt(i, m4.compose(d.p, q1, s1.set(d.s * .8, d.s * (1 + Math.min(7, L * .4 * (d.long || 1)) * blur), d.s * .8))); }
     this.lastDrops = this.drops.length; this.dropM.instanceMatrix.needsUpdate = true;
+    if ((this.dryT = (this.dryT || 0) - dt) < 0) { this.dryT = 1; let any = false; for (const e of this.pools.list) { const k = Math.min(1, (this.game.time - e.born) / 100); if (this.game.wet && e.t < .05) continue; if (this.game.wet) { e.out ??= !phys.cast(v1.copy(e.p).addScaledVector(e.n, .1), UP, 30, STATIC); if (e.out && k > .12) { e.t = e.s = Math.max(.001, e.s * .975); this.pools.m.setMatrixAt(e.i, m4.compose(v1.copy(e.p).addScaledVector(e.n, .0125), q1.setFromUnitVectors(Z, e.n).multiply(q2.setFromAxisAngle(Z, e.rot)), s1.set(e.s * e.ar, e.s, 1))); this.pools.m.instanceMatrix.needsUpdate = true; } } if (k !== e.k) { e.k = k; any = true; this.pools.m.setColorAt(e.i, col.set('#4c0304').lerp(new THREE.Color('#1f0a07'), k)); } } if (any && this.pools.m.instanceColor) this.pools.m.instanceColor.needsUpdate = true; } // it darkens as it dries, and rain washes it away
     let pch = false; for (const e of this.pools.list) if (e.s < e.t - .002) { e.s = lerp(e.s, e.t, Math.min(1, dt * .35)); q1.setFromUnitVectors(Z, e.n).multiply(q2.setFromAxisAngle(Z, e.rot)); this.pools.m.setMatrixAt(e.i, m4.compose(v1.copy(e.p).addScaledVector(e.n, .0125), q1, s1.set(e.s * e.ar, e.s, 1))); pch = true; } if (pch) this.pools.m.instanceMatrix.needsUpdate = true;
     for (const c of this.cases) if (!c.rest) {
       c.v.y -= 9.81 * dt; const L = c.v.length(); v1.copy(c.v).divideScalar(L || 1); const h = phys.cast(c.p, v1, L * dt + .008, STATIC | PROP);
@@ -156,6 +162,7 @@ export class FX {
       const w = c.w.length(); if (w > .1) c.q.premultiply(q1.setFromAxisAngle(v2.copy(c.w).divideScalar(w), w * dt)); this.caseM.setMatrixAt(c.i, m4.compose(c.p, c.q, s1.setScalar(c.s)));
     } this.caseM.instanceMatrix.needsUpdate = true;
     let bit = false, look = 0; for (const c of this.chips) if (!c.rest) { bit = true; c.v.y -= 9.81 * dt; const L = c.v.length(); if (look++ < 90) { v1.copy(c.v).divideScalar(L || 1); const h = phys.cast(c.p, v1, L * dt + .006, STATIC | PROP); if (h) { c.v.reflect(h.n).multiplyScalar(c.b); c.w.multiplyScalar(.5); if (++c.n > 4 || c.v.length() < .35) c.rest = true; } else c.p.addScaledVector(c.v, dt); } if (c.p.y < -14) c.rest = true; const w = c.w.length(); if (w > .1) c.q.premultiply(q1.setFromAxisAngle(v2.copy(c.w).divideScalar(w), w * dt)); this.bitM.setMatrixAt(c.i, m4.compose(c.p, c.q, c.s)); } if (bit) this.bitM.instanceMatrix.needsUpdate = true;
+    for (const c of this.plates) if (!c.rest) { c.v.y -= 9.81 * dt; const L = c.v.length(), p = c.m.position; v1.copy(c.v).divideScalar(L || 1); const h = phys.cast(p, v1, L * dt + .012, STATIC | PROP); if (h) { if (!c.n++ || Math.random() < .4) this.splat(v2.copy(p).addScaledVector(v1, h.t), h.n, rand(.1, .24), v1); c.v.reflect(h.n).multiplyScalar(.27); c.w.multiplyScalar(.45); if (c.n > 4 || c.v.length() < .4 && h.n.y > .6) c.rest = true; } else p.addScaledVector(c.v, dt); if (p.y < -14 || (c.life -= dt) < 0) c.rest = true; const w = c.w.length(); if (w > .1) c.m.quaternion.premultiply(q1.setFromAxisAngle(v2.copy(c.w).divideScalar(w), w * dt)); }
     let ran = false; for (const r of this.runs.list) if (r.l < r.len && (r.wait -= dt) < 0) { r.l = Math.min(r.len, r.l + r.v * dt * (1.15 - r.l / r.len)); this.runs.m.setMatrixAt(r.i, m4.compose(v1.copy(r.p).addScaledVector(r.down, r.l / 2), r.q, s1.set(r.w * 2.4, r.l, 1))); ran = true; } if (ran) this.runs.m.instanceMatrix.needsUpdate = true; this.holes.frame();
     const P = this.pt; let n = 0; this.windy = this.game.war ? .7 : .35;
     for (let i = P.list.length - 1; i >= 0; i--) { const o = P.list[i]; o.t += dt; if (o.t >= o.life) { P.list.splice(i, 1); continue; } o.v.multiplyScalar(Math.exp(-o.drag * dt)); o.v.y += o.rise * dt; const w = Math.min(1, o.drag * dt * .5) * this.windy; o.v.x += (this.game.air.x - o.v.x) * w; o.v.z += (this.game.air.z - o.v.z) * w; o.p.addScaledVector(o.v, dt); }

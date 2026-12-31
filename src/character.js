@@ -9,9 +9,10 @@ import { SLOTS, options } from './attach.js';
 import { farStep, farHold, farArm, farLoad, farFrame, wake } from './distant.js';
 import { puppetStep } from './puppet.js';
 import { Health, MED, MED_KEYS, limbOf, pierced } from './health.js';
-import { ROUNDS, joules, flesh, harm, layers, cavity, holeIn, holeOut, spatter, skull, OFF, THICK } from './ballistics.js';
+import { ROUNDS, joules, flesh, harm, layers, cavity, holeIn, holeOut, spatter, skull, OFF, THICK, PIECE, stoppage } from './ballistics.js';
 import { VESTS, HELMS, vestKit, helmKit, visor } from './armor.js';
 import { Face } from './face.js';
+import { plan, clip, opening, shards, beyond, heart } from './breach.js';
 import { skin, dent, bruise, scorch, tear, squash, blow, crush } from './wounds.js';
 
 const X = V(1, 0, 0), Y = V(0, 1, 0), Zc = V(0, 0, 1);
@@ -232,7 +233,7 @@ export class Character {
     if (this.remote) return puppetStep(this, dt); if (this.far) return farStep(this, dt); if (this.ride) return this.game.motor.sit(this, dt);
     const c = this.ctl, P = this.parts, pel = P.pelvis;
     this.t += dt; this.read(); this.reflexes(dt);
-    this.vitals(dt);
+    this.vitals(dt); this.nature(dt);
 
     // A hard knock shows up as a velocity the pose did not ask for.
     if (this.state === 'up' && this.t > .5 && this.rise >= 1) for (const n of ['head', 'chest', 'pelvis']) {
@@ -416,6 +417,7 @@ export class Character {
       if (this.tone > .01) this.drive(p, _q2.copy(p.parent.q).multiply(p.hold), 11, .2 * this.tone * this.tone);
       this.flesh(p, awake ? 1.7 : 1);
     }
+    if (this.stiff > 0) { const k = Math.min(1, this.stiff); for (const s of 'RL') if (this.handOk(s)) { this.drive(P['uarm' + s], _q2.copy(P.chest.q).multiply(qx(1.25 + side(s) * .2)), 9, .16 * k); this.drive(P['farm' + s], _q2.copy(P.chest.q).multiply(qx(s === 'R' ? 1.5 : 2.3)), 9, .14 * k); } }
     if (!awake) { if (this.deadT !== undefined && this.t - this.deadT < 3.5 && Math.random() < .012) { const p = P[LEGS[(Math.random() * 6) | 0]]; p.w.x += rand(-2, 2); } return; } // a leg may still jerk
     const g = this.game.phys.cast(P.chest.p, { x: 0, y: -1, z: 0 }, 1.8, STATIC | PROP), h = g ? g.t : 2;
     if (!this.limpOn && P.chest.v.y < -1.2 && h > .4) { // throw the arms out to meet the ground
@@ -762,12 +764,13 @@ export class Character {
       else this.queue(.26, x => g.world(_v.copy(g.def.bolt).add({ x: 0, y: .03, z: .02 }), x), () => { g.open = true; g.chambered = false; for (; g.spentN > 0; g.spentN--) this.game.fx.casing(g); this.game.audio.at('boltback', at(), .9); });
       return;
     }
-    this.queue(RT[0], x => g.world(_v.copy(g.def.bolt), x), () => { this.game.audio.at('boltback', g.body.translation(), .8); g.boltHeld = 1; g.boltT = 1; if (g.chambered && !g.spent) this.game.fx.casing(g, true); if (g.spent) this.game.fx.casing(g); g.spent = false; g.chambered = false; });
+    const jam = g.jam; this.queue(RT[0] * (jam ? 2.2 : 1), x => g.world(_v.copy(g.def.bolt), x), () => { this.game.audio.at('boltback', g.body.translation(), .8); if (g.jam) { g.jam = false; this.autoFresh = true; this.game.fx.casing(g); } g.boltHeld = 1; g.boltT = 1; if (g.chambered && !g.spent) this.game.fx.casing(g, true); if (g.spent) this.game.fx.casing(g); g.spent = false; g.chambered = false; });
     this.queue(RT[1], x => g.world(_v.copy(g.def.bolt).add({ x: 0, y: 0, z: g.def.boltTravel * g.boltT }), x), () => { g.boltHeld = 0; if (g.mag > 0) { g.mag--; g.chambered = true; } this.game.audio.at('boltfwd', g.body.translation(), .8); });
   }
   autoReload() { const g = this.gun; if (!g || g.def.slot > 2 || this.auto || this.acts.length) return; this.farLoad = 0; this.aid = null; this.auto = true; this.autoFresh = false; }
   nextReload() {
     const g = this.gun, o = this.hands[this.offHand()].item;
+    if (g.jam && g.hasMag) return this.rack();
     if (g.def.brk) { const more = g.mag < g.def.cap && this.loose[g.type] > 0; if (g.open !== more) return this.rack(); if (more) return this.loadMag(); this.auto = false; return; }
     if (g.def.pump) { if (!g.chambered && g.mag > 0) return this.rack(); if (g.mag < g.def.cap && this.loose[g.type] > 0) return this.loadMag(); this.auto = false; return; }
     if (o?.kind === 'mag' && o.type === g.type && !g.hasMag) { this.autoFresh = true; return this.loadMag(); }
@@ -781,7 +784,7 @@ export class Character {
     const rds = rounds(g.def); if (g.def.brk === 'load') return g.mag ? null : this.loose[g.type] > 0 ? ['R', 'load a rocket'] : null;
     if (g.def.brk) return g.open ? g.mag < g.def.cap && this.loose[g.type] > 0 ? ['R', `load ${rds}`] : ['F', 'close it'] : g.mag ? null : ['R', 'open it'];
     if (g.def.pump) { if (!g.chambered && g.mag > 0) return ['F', g.def.slide ? 'pump' : g.type === 'lever' ? 'work the lever' : 'work the bolt']; if (!g.chambered) return ['R', `load ${rds}`]; return null; }
-    if (!g.hasMag) return o?.kind === 'mag' ? ['R', 'insert magazine'] : ['R', 'take a magazine'];
+    if (g.jam) return ['F', 'clear the jam']; if (!g.hasMag) return o?.kind === 'mag' ? ['R', 'insert magazine'] : ['R', 'take a magazine'];
     if (!g.chambered) return g.mag > 0 ? ['F', 'rack the action'] : ['R', 'magazine out'];
     return null;
   }
@@ -797,7 +800,7 @@ export class Character {
     h.edge = false;
     if (this.acts.length) { if (this.auto && g.chambered) this.cancelActs(); else return; }
     if (this.sprintV > .6) return;
-    if (!g.chambered) { if (!g.dry) { this.game.audio.at('dry', g.body.translation(), .6); g.dry = true; } g.cool = .25; return; }
+    if (!g.chambered) { if (!g.dry) { this.game.audio.at('dry', g.body.translation(), .6); g.dry = true; if (g.jam) this.say('The gun has jammed'); } g.cool = .25; return; }
     g.dry = false; this.fire(g); if (g.left > 0 && --g.left === 0) g.cool = .16;
   }
   // Clubs, blades. The weapon itself is what has to touch somebody.
@@ -829,21 +832,33 @@ export class Character {
     const v = V().copy(B.linvel()), M = B.mass(); B.wakeUp(); B.applyImpulseAtPoint({ x: (want.x - v.x) * M * .22, y: ((want.y - v.y) * .22 + 9.81 * dt) * M, z: (want.z - v.z) * M * .22 }, at, true); const w = B.angvel(); B.setAngvel({ x: w.x * .94, y: w.y * .94, z: w.z * .94 }, true);
   }
   freeze(g) { const b = g.beam; g.beam = null; g.cool = .35; if (b.meta.char || !b.body.isValid()) return; b.body.setLinvel({ x: 0, y: 0, z: 0 }, true); b.body.setAngvel({ x: 0, y: 0, z: 0 }, true); b.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); this.game.audio.at('freeze', this.eye, .6); this.say('Frozen. Catch it again to loosen it'); }
+  // Soot, heat, mud or a loose grip, and now and then the empty case is still in the way when the next round comes
+  choke(g) {
+    const d = g.def, k = [0, 1, 3][this.game.opt.jam ?? 1]; g.dirt = Math.min(1, (g.dirt || 0) + (d.quiet ? 1 / 500 : 1 / 900)); if (!k || !g.chambered || this.remote || d.launch || Math.random() >= k * stoppage(g.T || 0, g.dirt, d.two ? !g.two && !d.bipod : this.hp['arm' + g.hand] < 25)) return;
+    g.jam = true; g.chambered = false; g.mag++; g.boltHeld = .55; g.dry = false; g.left = 0;
+  }
+  // A gun laid on a wall, a sandbag or a window sill does not have to be held up
+  propped(g) { const a = g.world(_v.set(0, -.02, g.def.muzzle.z * .55), V()), h = this.game.phys.cast(a, { x: 0, y: -1, z: 0 }, .2, STATIC | PROP); return !!h && h.n.y > .6; }
+  // The blast from the muzzle throws up whatever is loose on the ground under it
+  kickUp(g, at, dir) {
+    const G = this.game, d = g.def, J = (d.J || 0) * (d.att?.[1] || d.quiet ? .35 : 1); if (J < 700 || at.distanceTo(G.cam.position) > 60 || G.wet) return; const o = V().copy(at).addScaledVector(dir, .25), h = G.phys.cast(o, { x: 0, y: -1, z: 0 }, 1.1, STATIC); if (!h || h.n.y < .6 || /wood|metal|glass/.test(h.meta?.surf)) return;
+    const k = (1 - h.t / 1.1) * clamp(J / 3000, .3, 1.8), p = o.setY(o.y - h.t + .05); for (let i = 0; i < 2 + 5 * k; i++) { const a = rand(6.283), s = rand(.5, 1.9) * k; G.fx.particle(V(p.x + Math.cos(a) * .12, p.y, p.z + Math.sin(a) * .12), V(Math.cos(a) * s + dir.x * k, rand(.1, .6) * k, Math.sin(a) * s + dir.z * k), .08, rand(.4, .85) * (.6 + k * .5), rand(.9, 2.1), '#a89a82', .3 + .14 * k, 2.4, .05); }
+  }
   fire(g) {
     const d = g.def, q = Q().copy(g.body.rotation()), dir = V(0, 0, -1).applyQuaternion(q), mz = g.world(d.muzzle), game = this.game;
     // Do not let the barrel shoot through a wall it is poking into
     const inside = V().copy(g.body.translation()); const hit = game.phys.cast(inside, V().subVectors(mz, inside).normalize(), inside.distanceTo(mz), STATIC, null); const from = hit ? inside : mz;
     const seed = (Math.random() * 65535) | 0; if (d.launch) { const n = new Item(game, 'nade', d.rocket ? 'rocket' : 'slug', from, q); n.owner = this; n.fuse = 4.5; n.live = 0; n.body.setLinvel(V().copy(dir).multiplyScalar(d.speed).add(this.vel), true); if (d.rocket) game.backblast(from, dir, this); } else spray(game, from, dir, d, this, seed, false, warp(g)); game.net?.shot(this, g, from, dir, seed);
     g.cool = 60 / d.rpm; g.heat = Math.min(1, g.heat + .12); g.T = (g.T || 0) + (d.J || 0) * .75 / (Math.min(1.4, d.weight * .22) * 460); // about as much heat goes into the barrel as goes out with the bullet
-    const rest = d.bipod && this.adsV > .5 && (this.crouchV > .6 || this.state === 'down') ? .38 : 1, loose = (g.two ? 1 : d.two ? 2.3 : this.adsV > .5 ? .8 : 1.25) * rest;
+    const rest = d.bipod && this.adsV > .5 && (this.crouchV > .6 || this.state === 'down') ? .38 : this.rest ? .6 : 1, loose = (g.two ? 1 : d.two ? 2.3 : this.adsV > .5 ? .8 : 1.25) * rest;
     const back = V().copy(dir).multiplyScalar(-d.recoil * loose), right = V(1, 0, 0).applyQuaternion(q);
     g.v.add(back); g.w.addScaledVector(right, d.climb * loose * rand(.8, 1.15) * .62).addScaledVector(Y, rand(-1, 1) * d.climb * .22 * loose);
     g.body.setLinvel(g.v, true); g.body.setAngvel(g.w, true);
     this.parts.chest.v.addScaledVector(back, .22); this.parts.chest.w.addScaledVector(right, d.recoil * .5); this.climb = Math.min(2, this.climb + d.recoil * .5);
     if (this.isPlayer) { this.pitch += d.climb * .0011 * loose; this.yaw += rand(-1, 1) * d.climb * .0005 * loose; }
     g.boltT = d.pump || d.brk ? 0 : 1; g.chambered = false;
-    if (d.brk) { g.mag--; g.spentN++; g.chambered = g.mag > 0; } else if (d.pump) g.spent = true; else { game.fx.casing(g); if (g.hasMag && g.mag > 0) { g.mag--; g.chambered = true; } else g.boltT = 1; }
-    game.fx.muzzle(from, dir, d); game.audio.at(d.sound, mz, 1, { rate: d.rate }); game.noise(this, mz, 38 * (d.loud || 1)); game.ears(mz, 163 + 30 * Math.log10(d.loud || 1)); this.lastShot = game.time; this.shots = (this.shots || 0) + 1;
+    if (d.brk) { g.mag--; g.spentN++; g.chambered = g.mag > 0; } else if (d.pump) g.spent = true; else { game.fx.casing(g); if (g.hasMag && g.mag > 0) { g.mag--; g.chambered = true; } else g.boltT = 1; if (!this.far) this.choke(g); }
+    this.kickUp(g, mz, dir); if (!d.quiet) game.eyes.flash(from, .16 * (d.att?.[1] ? .4 : 1)); game.fx.muzzle(from, dir, d); game.audio.at(d.sound, mz, 1, { rate: d.rate }); game.noise(this, mz, 38 * (d.loud || 1)); game.ears(mz, 163 + 30 * Math.log10(d.loud || 1)); this.lastShot = game.time; this.shots = (this.shots || 0) + 1;
   }
 
   tickHands(dt) { // winding up a throw
@@ -946,8 +961,31 @@ export class Character {
     if (part === 'chest' && info.chop && l.y > .13 * this.k && Math.abs(l.x) < .09 * this.k) part = 'neck'; else if (part === 'chest' || part === 'pelvis' || info.blade && !info.chop) return;
     const low = part === 'head' && !info.chop ? -.088 : -.03, neck = part === 'neck' || part === 'head' && l.y < low * this.k, head = neck || part === 'head', key = neck ? 'neck' : part.replace(/[RL]$/, ''), p = this.parts[head ? 'head' : part], a = this.accum[key + part.slice(-1)] ||= { t: 0, J: 0, cut: 0 }, by = info.owner;
     if (info.chop) { if (head && !neck) return this.smash(p, l, dir, (p.crush || 0) + .5, by); a.cut += 4.6 * d / 62; if (a.cut >= THICK[key] || p.hang) this.sever(p.name, dir, by); else if (!head && a.cut > THICK[key] * .75 && Math.random() < .6) this.dangle(p.name, dir, by); else if (!head) this.smash(p, l, dir, a.cut / THICK[key] * .9, by); return; }
-    if (this.game.time - a.t > .12) a.J = 0; a.t = this.game.time; const along = neck ? _v.copy(dir).applyQuaternion(_q.copy(p.q).invert()).y : 0; a.J += S.J * (head || S.bone || !S.W ? 1 : .6) * (1 - along * along); if (neck) { if (a.J >= OFF.neck) this.sever('head', dir, by); return; } if (head) return this.smash(p, l, dir, skull(a.J), by, S.out > 0 && !info.pellet ? 1 : 2);
+    if (this.game.time - a.t > .12) a.J = 0; a.t = this.game.time; const along = neck ? _v.copy(dir).applyQuaternion(_q.copy(p.q).invert()).y : 0; a.J += S.J * (head || S.bone || !S.W ? 1 : .6) * (1 - along * along); if (neck) { if (a.J >= OFF.neck) this.sever('head', dir, by); return; } if (head) { this.smash(p, l, dir, skull(a.J), by, S.out > 0 && !info.pellet ? 1 : 2); return this.chip(p, l, dir, S, info); }
     const fresh = p.hang && this.game.time - p.hangT < .12, k = a.J / OFF[key] / (fresh ? 1.7 : p.hang ? .2 : (p.crush || 0) > .9 && a.broke !== this.game.time ? .5 : 1); if (k >= 1) return k < 1.6 && !p.hang && Math.random() < .35 ? this.dangle(part, dir, by) : this.sever(part, dir, by); if (k > .8 && Math.random() < (info.pellet ? .15 : .45) && this.dangle(part, dir, by)) return; if (k > .35) { a.broke = this.game.time; this.smash(p, l, dir, (k - .15) * 1.15, by); }
+  }
+  // Every place on a skull remembers what has been let loose in it. A big rifle spends enough in one go, a shotgun up close with one
+  // shell, anything else has to strike the same part again and again. Then that part comes away, and only that part
+  chip(p, l, dir, S, info) {
+    if (this.game.gore < 2 || this.immortal || !(S.J > 0)) return; const ld = V().copy(dir).applyQuaternion(_q.copy(p.q).invert()), un = v => V(v.x / p.sc.x, v.y / p.sc.y, v.z / p.sc.z).sub(heart).normalize(), sites = this.sites ||= [], through = S.out > 0 && !info.pellet;
+    const add = (n, J) => { let s = sites.find(s => s.n.dot(n) > .74); if (!s) { if (sites.length > 9) sites.shift(); sites.push(s = { n: n.clone(), J: 0, last: 0, luck: rand(.86, 1.14) }); } s.n.multiplyScalar(s.J + 1).addScaledVector(n, J + 1).normalize(); s.J += J; return s; };
+    const a = add(un(l), through ? S.J * .7 : S.J), b = through ? add(un(V().copy(l).addScaledVector(ld, S.L)), S.J) : null, s = b && b.J * 1.02 > a.J ? b : a, need = PIECE * s.luck; if (s.J < (s.last ? s.last * 1.55 : need)) return; s.last = s.J;
+    this.bite(s.n, clamp(.027 + .024 * (s.J / need - 1) ** .75, .027, .085), dir, info.owner);
+  }
+  // n: which side of the head, deep: how many metres of it
+  bite(n, deep, dir, by) {
+    const p = this.parts.head; if (this.remote || !p.attached || this.game.gore < 2 || this.immortal) return false; const seed = Math.random() * 60000 | 0, b = this.biteLook(n, deep, dir, seed); if (!b) return false; this.game.net?.ev('bite', this.idx, ...[n.x, n.y, n.z, deep, dir.x, dir.y, dir.z].map(v => +v.toFixed(3)), seed);
+    if (by) { this.dmgBy = by; this.dmgAt = this.game.time; } const B = this.body; this.wounds.push({ part: 'head', p: V().copy(heart).addScaledVector(b.n, b.c).multiply(p.sc), rate: 2.2 + b.gone * 40, n: b.n.clone(), jet: true, art: true }); for (const e of ['R', 'L']) if (this.face?.gone[e]) B.organs['eye' + e] = 0;
+    if (this.alive) { B.pain = 2; this.fall(rand(4, 8)); this.say('Part of your head is gone'); B.brain(b.face ? clamp((b.gone - .022) * 14, .1, .6) : clamp((b.gone - .012) * 26, .3, 2)); if (!this.alive) this.cause = 'brain'; } return true;
+  }
+  biteLook(n, deep, dir, seed) {
+    const p = this.parts.head, geo = p.mesh.geometry, sc = p.sc, G = this.game, mask = p.mesh.layers.mask; if (this.helm.lv && !this.remote) this.shed('helm', V().copy(dir).multiplyScalar(2.6).add({ x: 0, y: 2.6, z: 0 })); if (this.gear.hat) this.hat(false);
+    const b = plan(geo, sc, n, deep, seed); if (!b) return null; const cut = clip(geo, sc, b); if (!cut) return null; const cap = opening(b, sc);
+    for (const o of p.caps ||= []) clip(o.geometry, sc, b, .3); for (const o of p.bites ||= []) if (o.n.dot(b.n) > .72 && o.c > b.c) { p.caps[p.bites.indexOf(o)]?.removeFromParent(); } p.caps.push(cap); p.bites.push(b); cap.layers.mask = mask; cap.name = 'opening'; p.mesh.add(cap);
+    for (const t of [...p.mesh.children]) if (t.isTear && beyond(b, _v.set(t.position.x / sc.x, t.position.y / sc.y, t.position.z / sc.z)) > -.012) t.removeFromParent(); this.face?.lose(b);
+    const at = V().copy(heart).addScaledVector(b.n, b.c).multiply(sc).applyQuaternion(p.q).add(p.p), out = V().copy(b.n).applyQuaternion(p.q), way = V().copy(out).multiplyScalar(.75).addScaledVector(dir, .8).normalize(), k = clamp(b.gone / .05, .5, 1.6);
+    for (const s of shards(cut, b, sc)) G.fx.shard(s.m, V().copy(s.at).applyQuaternion(p.q).add(p.p), p.q, V().copy(way).multiplyScalar(rand(1.6, 4.4) * k ** .5).add({ x: rand(-1, 1), y: rand(.5, 2.2), z: rand(-1, 1) }).add(p.v));
+    G.fx.spray(at, way, 16 * k, 4.5); G.fx.gibs(at, way, 5 + 6 * k | 0); G.fx.bits(at, way, 'bone', 5 + 5 * k | 0, 3.2); G.fx.bits(at, way, 'meat', 6 + 7 * k | 0, 2.6); this.stain(p, at, .085); this.stain(this.parts.chest, at, .13); G.audio.at('bone', at, 1); G.audio.at('gore', at, 1); return b;
   }
   // ---- broken in ----
   // What something heavy and blunt does to bone. A first good swing dents a skull, a second one opens it; a boot does the same to
@@ -1053,6 +1091,16 @@ export class Character {
     if (!this.alive || this.immortal || this.remote) return; this.alive = false; this.cause = cause; this.deadT = this.t; this.aid = null; this.limpOn = false; this.fade = .7;
     this.fall(1e9); if (cause === 'brain' || cause === 'head' || cause === 'neck' || cause === 'crush' || cause === 'stem') this.tone = 0; for (const s of ['R', 'L']) this.drop(s); if (this.body.awake && !this.body.cut && !['head', 'brain', 'neck', 'crush'].includes(cause)) this.game.voice(this, 'death'); this.body.awake = false; this.game.onDeath(this, this.dmgBy);
   }
+  // Small things a body does by itself
+  nature(dt) {
+    const G = this.game, B = this.body, chest = this.parts.chest; if (this.far || !dt) return; const near = chest.p.distanceTo(G.cam.position) < 30;
+    if ((this.restT = (this.restT || 0) - dt) < 0) { this.restT = .16; const g = this.gun; this.rest = !!g && !g.def.melee && !g.def.tool && this.adsV > .5 && this.vel.lengthSq() < .4 && this.propped(g); }
+    if (this.awakeWas && !B.awake && !B.cut && B.para < 2 && B.organs.stem > .4 && B.conc > .45 && !this.remote && Math.random() < .6) this.stiff = rand(1.6, 4); this.awakeWas = B.awake; // knocked out by a blow to the head, the arms go stiff for some seconds
+    this.stiff = Math.max(0, (this.stiff || 0) - dt);
+    if (this.alive && B.arrest && !B.cut && B.para < 2 && B.organs.stem > .2 && B.organs.brain > .15 && !this.remote) { if ((this.gaspT = (this.gaspT ?? rand(2, 4)) - dt) < 0) { this.gaspT = rand(4, 8); chest.w.addScaledVector(V(1, 0, 0).applyQuaternion(chest.q), 2.2); this.parts.head.w.addScaledVector(V(1, 0, 0).applyQuaternion(this.parts.head.q), 3); chest.dirty = this.parts.head.dirty = true; chest.body.wakeUp(); if (this.face) this.face.talk = .8; G.audio.at('voice', this.eye, .3, { kind: 'gasp', pitch: (this.voicePitch || 1) * .85 }); } } else this.gaspT = undefined; // no pulse, and still a breath now and then. It is not breathing
+    if (near && G.air.T < 11 && this.alive && !B.arrest && B.breath > .15 && this.parts.head.attached && (this.fogT = (this.fogT ?? rand(3)) - dt) < 0) { const n = B.rr || 14; this.fogT = 60 / clamp(n + (1 - (this.puff ?? 1)) * 22, 8, 44); const o = this.at('head', 0, -.055, -.13), k = clamp((11 - G.air.T) / 9, .25, 1) * (this.isPlayer ? .55 : 1); for (let i = 0; i < 3; i++) G.fx.particle(o, V().copy(this.fwd).multiplyScalar(rand(.35, .8)).add({ x: this.vel.x + rand(-.08, .08), y: rand(-.08, .05), z: this.vel.z + rand(-.08, .08) }), .03, rand(.14, .3), rand(.7, 1.4), '#c9ced2', .13 * k, 1.8, .12); }
+    if (near && this.state === 'down' && G.gore && this.wounds.length && (this.dragT = (this.dragT || 0) - dt) < 0) { this.dragT = .1; const w = this.wounds.find(w => !w.done && w.rate > .5 && !/arm|hand/.test(w.part)); if (w) { const p = this.at(w.part, w.p.x, w.p.y, w.p.z, V()), was = this.dragAt; if (!was || was.distanceTo(p) > .8) this.dragAt = p; else if (was.distanceTo(p) > .2) { const h = G.phys.cast(p, { x: 0, y: -1, z: 0 }, .4, STATIC); this.dragAt = p; if (h && h.n.y > .6) G.fx.smear(V(p.x, p.y - h.t, p.z), h.n, V().subVectors(p, was).normalize(), rand(.2, .3)); } } }
+  }
   vitals(dt) {
     const B = this.body; if (this.alive && !this.immortal) { const was = B.awake; B.tick(dt); this.bleeding = B.out; if (was && !B.awake && this.alive) this.say('You pass out'); }
     else { this.bleeding = 0; for (const w of this.wounds) if (!w.done) this.bleeding += w.rate * (this.alive ? 1 : .5); }
@@ -1141,7 +1189,7 @@ export class Character {
     // Running with a pack, a plate and a rifle does not go on for ever
     const load = this.load / this.kg * .11, hurt = 1 - Math.min(this.body.organs.lungR, this.body.organs.lungL) + this.body.ribs * .4 + (1 - this.body.organs.diaph) * .5; this.puff = clamp((this.puff ?? 1) - dt * (this.sprintV > .5 ? .03 + load + hurt * .05 - Math.min(.02, this.body.adren * .03) : this.vel.lengthSq() > 1.4 ? -.032 : -.07), 0, 1);
     // Holding your breath: a few steady seconds, then it is worse than before
-    const hold = this.isPlayer && this.ctl.breath && this.adsV > .6 && !this.winded; this.wind = clamp(this.wind + dt * (hold ? -.2 : .16), 0, 1); if (this.wind <= 0) this.winded = true; else if (this.wind > .5) this.winded = false; this.steady = lerp(this.steady, hold ? 1 : 0, 1 - Math.exp(-dt * 5));
+    const hold = this.isPlayer && this.ctl.breath && this.adsV > .6 && !this.winded; this.wind = clamp(this.wind + dt * (hold ? -.2 : .16), 0, 1); if (this.wind <= 0) this.winded = true; else if (this.wind > .5) this.winded = false; this.steady = lerp(this.steady, hold ? 1 : this.rest ? .6 : 0, 1 - Math.exp(-dt * 5));
   }
   // Fresh wounds spit under pressure before they settle down to a steady flow
   squirt(w, d, info) { if (d < 9) return; w.sq = Math.min(3.4, .9 + d * .024); w.sqP = clamp(.45 + d * .009, .5, 1.25) * (/head|chest|pelvis/.test(w.part) ? 1 : .85) * (info.blade ? .8 : 1); w.run = 0; w.runT = .3; }
@@ -1173,7 +1221,7 @@ export class Character {
     if (this.ride) { this.ride.v.seats[this.ride.i] = null; this.ride = null; } for (const s of ['R', 'L']) { if (this.hands[s].grab) this.letGo(s); this.drop(s); }
     for (const it of [...this.game.items]) if (it.wearer === this) { it.group.removeFromParent(); it.dispose(); }
     for (const g of this.game.grabs || []) if (g.meta.char === this) { g.gone = true; this.game.grabs.delete(g); }
-    for (const p of this.list) { this.game.phys.removeBody(p.body); p.mesh.geometry.dispose(); } this.face?.geo.dispose(); for (const p of this.list) p.strap?.geometry.dispose(); this.skeleton.dispose(); for (const g of [this.gear.vest, this.gear.helm]) g?.geometry.dispose();
+    for (const p of this.list) { this.game.phys.removeBody(p.body); p.mesh.geometry.dispose(); for (const c of p.caps || []) c.geometry.dispose(); } this.face?.geo.dispose(); for (const p of this.list) p.strap?.geometry.dispose(); this.skeleton.dispose(); for (const g of [this.gear.vest, this.gear.helm]) g?.geometry.dispose();
     this.game.scene.remove(this.root);
   }
 }

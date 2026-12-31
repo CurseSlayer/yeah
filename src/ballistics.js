@@ -114,7 +114,12 @@ export const THICK = { neck: 11.5, hand: 4, foot: 6.5, farm: 5.5, shin: 8, uarm:
 // A skull holds its shape up to about 250 joules let loose inside, and is wide open by 1900
 export const skull = J => Math.min(1, Math.max(0, (J - 250) / 1650));
 // Kilopascals against the skin: what a blast takes off, and what it only breaks
-export const TORN = { limb: 2400, thigh: 5200, head: 8000, broken: 1100 };
+export const TORN = { limb: 2400, thigh: 5200, head: 8000, broken: 1100, piece: 1500 };
+// The chance that a self-loading gun fails to feed the next round. T: barrel in °C, dirt: soot, mud and water from 0 to 1, weak: held
+// so loosely that the whole gun goes back instead of the bolt. A clean cool gun: one in 2,500. After four quick magazines: one in 60
+export const stoppage = (T, dirt, weak) => .0004 + .017 * Math.min(1.5, Math.max(0, T - 150) / 300) ** 2 + .012 * dirt * dirt + (weak ? .009 : 0);
+// Joules let loose in one place in a skull before that part of it comes away. Rounds add up if they strike the same place
+export const PIECE = 1500;
 // From joules left in a body to the game's measure of a wound: a pistol round through a chest is about 30, a rifle round 50 to 60
 export const harm = J => 1.04 * Math.max(0, J) ** .57;
 

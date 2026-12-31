@@ -116,7 +116,7 @@ export class Item {
     this.boltMesh.position.copy(d.bolt); this.boltMesh.position.z += this.boltT * d.boltTravel;
     if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'load') this.boltMesh.visible = this.mag > 0; else if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
     if (this.magMesh) this.magMesh.visible = this.hasMag;
-    this.heat = Math.max(0, this.heat - dt * .3); if (this.T) this.T *= 1 - dt / 45; if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
+    this.heat = Math.max(0, this.heat - dt * .3); if (this.T) this.T *= 1 - dt / 45; if (dt && this.game.map.surface && (this.dipT = (this.dipT || 0) - dt) < 0) { this.dipT = .5; const p = this.body.translation(); if (this.game.map.surface(p.x, p.z) > p.y) this.dirt = Math.max(this.dirt || 0, .8); } if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
   }
   drawLaser() {
     const on = this.lit && !this.stowed && (!!this.holder || !this.body.isSleeping()), G = this.game; if (!this.ray) { if (!on) return; const add = o => new THREE.MeshBasicMaterial({ color: '#ff1c10', transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).rotateX(Math.PI / 2), add(.16)); this.spot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), add(.95)); this.ray.frustumCulled = false; G.scene.add(this.ray, this.spot); }
@@ -164,7 +164,7 @@ export class Ballistics {
     this.max = 60; const g = new THREE.CapsuleGeometry(1, 1, 3, 7); g.rotateX(Math.PI / 2);
     this.rods = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#fff3bf', toneMapped: false }), this.max); this.rods.frustumCulled = false; this.rods.count = 0; game.scene.add(this.rods);
   }
-  spawn(p, dir, def, owner, ghost = false, tell = null, vary = 1) { const R = ROUNDS[def.load] || ROUNDS.p9, b = { R, ghost, tell, from: p.clone(), p: p.clone(), d: dir.clone(), s: def.speed * vary, owner, life: 3.2, hop: 0, def, skip: new Set([owner]), mask: ~HULL & 0xffff, born: 0, run: 0, log: null, get dmg() { return harm(joules(this.R, this.s) * .8); } }; this.list.push(b); if (tell) { b.log = { path: [p.clone()], ev: [], v: b.s, b }; (tell.logs ||= []).push(b.log); tell.gun = def; tell.R = R; this.game.cine.fired(b); } return b; }
+  spawn(p, dir, def, owner, ghost = false, tell = null, vary = 1) { const R = ROUNDS[def.load] || ROUNDS.p9, b = { R, ghost, tell, from: p.clone(), p: p.clone(), d: dir.clone(), s: def.speed * vary, owner, life: 3.2, hop: 0, def, skip: new Set([owner]), mask: ~HULL & 0xffff, born: 0, run: 0, log: null, get dmg() { return harm(joules(this.R, this.s) * .8); } }; b.trace = def.tracer !== undefined ? def.tracer : !def.pellets && (def.cap >= 60 ? owner?.shots % 4 === 0 : def.speed > 600 && owner?.gun?.def === def && owner.gun.mag < 3); this.list.push(b); if (tell) { b.log = { path: [p.clone()], ev: [], v: b.s, b }; (tell.logs ||= []).push(b.log); tell.gun = def; tell.R = R; this.game.cine.fired(b); } return b; }
 
   // The air holds it back, the wind leans on it, the earth pulls, and the spin walks it a little to the right
   fly(b, dt) {
@@ -240,10 +240,10 @@ export class Ballistics {
     if (!this.game.cine.fine) for (const b of this.list) {
       if (n >= this.max) break;
       if (b.born < .009) continue;
-      const len = b.def.pellets ? .5 : 1.5, r = b.def.pellets ? .012 : .022; _tq.setFromUnitVectors(_tz, b.d);
+      const glow = b.trace && b.run > 6, len = b.def.pellets ? .5 : glow ? 3.4 : 1.5, r = b.def.pellets ? .012 : glow ? Math.max(.008, b.p.distanceTo(this.game.cam.position) * .0013) : .022; this.rods.setColorAt(n, _tc.set(!glow ? '#fff3bf' : b.owner?.team === 1 ? '#7dff72' : '#ff7a3a')); // one round in four from a belt burns, so the gunner can see where they go. The last three in a rifle magazine do too _tq.setFromUnitVectors(_tz, b.d);
       this.rods.setMatrixAt(n++, _tm.compose(_tp.copy(b.p).addScaledVector(b.d, -len / 2), _tq, _ts.set(r, r, len / 3)));
     }
-    this.rods.count = n; this.rods.instanceMatrix.needsUpdate = true;
+    this.rods.count = n; this.rods.instanceMatrix.needsUpdate = true; if (this.rods.instanceColor) this.rods.instanceColor.needsUpdate = true;
   }
 }
-const _fv = V(), _fr = V(), _tq = Q(), _tz = V(0, 0, 1), _tp = V(), _ts = V(), _tm = new THREE.Matrix4();
+const _tc = new THREE.Color(), _fv = V(), _fr = V(), _tq = Q(), _tz = V(0, 0, 1), _tp = V(), _ts = V(), _tm = new THREE.Matrix4();

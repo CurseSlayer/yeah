@@ -53,7 +53,7 @@ export function farArm(ua, fa, hd, q1, q2, q3) { ua.q.copy(q1); put(ua, ua.paren
 // The same time and the same magazines as a real reload, without the handling
 export function farLoad(c, dt) {
   const g = c.gun; if (!c.auto || !g) return; const d = g.def, n = d.mag ? 0 : Math.min(d.cap - g.mag, c.loose[g.type] || 0); c.farLoad = (c.farLoad || 0) + dt; if (c.farLoad < (d.mag ? 2.9 : 1 + n * .62) * (d.reload || 1)) return; c.auto = false;
-  if (d.mag) { const l = c.spare[g.type]; if (l?.length) { if (g.hasMag && g.mag > 0) l.unshift(g.mag); g.mag = l.pop(); g.hasMag = true; } } else if (n > 0) { g.mag += n; c.loose[g.type] -= n; } if (!g.chambered && g.mag > 0) { g.chambered = true; g.dry = false; if (!d.brk) g.mag--; } if (d.brk) g.open = false; c.game.audio.at(d.mag ? 'magin' : 'shellin', g.np || c.eye, .7);
+  if (d.mag) { const l = c.spare[g.type]; if (l?.length) { if (g.hasMag && g.mag > 0) l.unshift(g.mag); g.mag = l.pop(); g.hasMag = true; } } else if (n > 0) { g.mag += n; c.loose[g.type] -= n; } g.jam = false; g.boltHeld = 0; if (!g.chambered && g.mag > 0) { g.chambered = true; g.dry = false; if (!d.brk) g.mag--; } if (d.brk) g.open = false; c.game.audio.at(d.mag ? 'magin' : 'shellin', g.np || c.eye, .7);
 }
 // Drawn between the last two poses. How much of anybody is drawn also depends on how far off they are
 export function farFrame(c, dt) {

@@ -96,6 +96,7 @@
         <label>Gore<select name="gore"><option value="2">Full</option><option value="1">No severing</option><option value="0">None</option></select></label>
         <label>Giving up<select name="yield"><option value="0">Nobody ever does</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
         <label>Last grenades, from the badly wounded<select name="last"><option value="0">Never</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
+        <label>Guns jamming<select name="jam"><option value="0">Never</option><option value="1">Rarely</option><option value="2">More often</option></select></label>
         <label>Grand battle size<select name="crowd"><option value="0">To suit this device</option><option value="8">8 a side</option><option value="12">12 a side</option><option value="20">20 a side</option><option value="28">28 a side</option></select></label>
         <label>Shot figures<select name="calc"><option value="0">Never show them</option><option value="1">Only in the sandbox</option><option value="2">Always</option></select></label>
         <label>X-ray of your shots<select name="xray"><option value="0">Only when asked for</option><option value="1">In the sandbox</option><option value="2">Always, in the corner</option></select></label>
@@ -107,6 +108,7 @@
         <label>Volume<input type="range" name="vol" min="0" max="1" step=".05" value=".7"></label>
         <label class="tick"><input type="checkbox" name="dot" checked>Barrel dot</label>
         <label class="thumbed">Button size<input type="range" name="pads" min=".8" max="1.3" step=".05" value="1"></label>
+        <label class="tick"><input type="checkbox" name="eyes" checked>Eyes get used to light and dark</label>
         <label class="tick thumbed"><input type="checkbox" name="assist" checked>Turn slower over an enemy</label>
         <label class="tick thumbed"><input type="checkbox" name="full" checked>Use the whole screen</label></div></section>
       <section data-page="keys" hidden><div class="keys thumbed"><div><h2>Thumbs</h2><dl>
@@ -132,7 +134,7 @@
       <dt><kbd>LMB</kbd></dt><dd>Right hand: fire, swing, or reach, grab, punch. Hold and let go to throw</dd>
       <dt><kbd>RMB</kbd></dt><dd>Left hand: the same. Aims if it is on your gun</dd>
       <dt><kbd>R</kbd></dt><dd>Magazine out, new one, in. <b>Hold</b> for the whole reload</dd>
-      <dt><kbd>F</kbd></dt><dd>Rack, pump, work the bolt, close the gun</dd>
+      <dt><kbd>F</kbd></dt><dd>Rack, pump, work the bolt, close the gun, clear a jam</dd>
       <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></dt><dd>Long gun, pistol, blade, grenade, smoke</dd>
       <dt><kbd>X</kbd><kbd>N</kbd></dt><dd>Swap hands, drop</dd>
       <dt><kbd>B</kbd><kbd>L</kbd></dt><dd>Single or automatic, laser and torch on or off</dd>

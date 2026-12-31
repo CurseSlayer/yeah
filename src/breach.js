@@ -1,0 +1,65 @@
+// A piece of the head gone. Nothing is squashed: whatever lies beyond a jagged line is cut away, the opening shows scalp, the rim of
+// the skull and what is left inside, and the piece itself flies off in fragments. Sums are in the head's own space, unscaled.
+import * as THREE from 'three';
+import { V, clamp, lerp } from './physics.js';
+import { dice } from './charmesh.js';
+import { teeth, blade } from './bone.js';
+
+const O = V(0, .02, .006), N = 72, TAU = Math.PI * 2, _u = V(), _d = V(), _a = V(), _b = V(), _c = V(), _p = V(), ray = new THREE.Ray(), col = new THREE.Color(), mix = new THREE.Color();
+let _m; const mat = () => (_m ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, side: THREE.DoubleSide }));
+const jag = (b, t) => b.j * (.0042 * Math.sin(t * 3 + b.h[0]) + .003 * Math.sin(t * 5 + b.h[1]) + .0034 * (Math.abs(((t * 11 + b.h[2]) / TAU % 1 + 1) % 1 - .5) * 4 - 1));
+const turn = (b, x) => Math.atan2(x.dot(b.v), x.dot(b.u)), at = (b, t) => { const f = ((t / TAU % 1) + 1) % 1 * N, i = f | 0; return lerp(b.R[i], b.R[(i + 1) % N], f - i); };
+const place = (b, t, r, h, out) => out.copy(O).addScaledVector(b.n, b.c + h).addScaledVector(b.u, Math.cos(t) * r).addScaledVector(b.v, Math.sin(t) * r);
+// How far a point lies beyond the line. Less than nothing: it is still part of the head
+export const beyond = (b, x) => { _d.subVectors(x, O); return _d.dot(b.n) - b.c - jag(b, turn(b, _d)); };
+
+// n: which side is gone. deep: how much of it, in metres
+export function plan(geo, sc, n, deep, seed) {
+  const rnd = dice(seed + 3), P = geo.attributes.position, b = { n: n.clone().normalize(), seed, deep, j: clamp(.55 + deep * 9, .6, 1.15), h: [rnd(6.28), rnd(6.28), rnd(6.28), rnd(6.28)], R: new Float32Array(N) }, b1 = Math.abs(b.n.y) > .8 ? V(1, 0, 0) : V(0, 1, 0);
+  b.n.y = Math.max(b.n.y, -.22); b.n.normalize(); b.u = V().crossVectors(b1, b.n).normalize(); b.v = V().crossVectors(b.n, b.u); const skinN = geo.hair ? geo.hair[0] : P.count; let far = 0; for (let i = 0; i < skinN; i++) { _u.set(P.getX(i) / sc.x, P.getY(i) / sc.y, P.getZ(i) / sc.z); if (_u.y > -.105) far = Math.max(far, _u.sub(O).dot(b.n)); }
+  b.c = Math.max(far - deep, lerp(.043, .004, clamp(b.n.y / .55, 0, 1))); b.gone = far - b.c; if (b.gone < .008) return null; b.face = b.n.z < -.45 && b.n.y < .45;
+  // the outline of the head along the line, found by looking at it from outside
+  const I = (geo.full || geo.index).array, near = []; for (let i = 0; i < I.length; i += 3) { if (I[i] >= skinN) continue; let lo = 1, hi = -1; for (let k = 0; k < 3; k++) { const j = I[i + k]; const h = _u.set(P.getX(j) / sc.x, P.getY(j) / sc.y, P.getZ(j) / sc.z).sub(O).dot(b.n) - b.c; lo = Math.min(lo, h); hi = Math.max(hi, h); } if (lo < .013 && hi > -.013) near.push(i); }
+  const g = (v, j) => v.set(P.getX(j) / sc.x, P.getY(j) / sc.y, P.getZ(j) / sc.z); let last = .06; const hits = Array(N).fill(0); for (let k = 0; k < N; k++) { const t = k / N * TAU, h = jag(b, t); place(b, t, .3, h, ray.origin); place(b, t, 0, h, _u); ray.direction.subVectors(_u, ray.origin).normalize(); let best = 9; for (const i of near) { g(_a, I[i]); g(_b, I[i + 1]); g(_c, I[i + 2]); if (ray.intersectTriangle(_a, _b, _c, true, _p)) best = Math.min(best, _p.distanceTo(ray.origin)); } hits[k] = best < .285 ? .3 - best : 0; }
+  for (let k = 0; k < N * 2; k++) { const i = k % N; if (hits[i]) last = hits[i]; b.R[i] = hits[i] || last; } for (let w = 0; w < 2; w++) { const r = b.R.slice(); for (let i = 0; i < N; i++) { let m = 0; for (const k of [-4, -3, -2, 2, 3, 4]) m += r[(i + k + N) % N] / 6; b.R[i] = Math.min(r[i], m * 1.1); } } const r = b.R.slice(); for (let i = 0; i < N; i++) { const m = Math.min(r[(i + 1) % N], r[(i + N - 1) % N]); if (r[i] > m + .02) b.R[i] = m + .004; } // an ear sticks out: the line runs behind it
+  return b;
+}
+// Cut one mesh along the line, and give back the triangles that went with it
+export function clip(geo, sc, b, paint = 1) {
+  const P = geo.attributes.position, K = geo.attributes.color, n = P.count, H = new Float32Array(n), I = (geo.full || geo.index)?.array || Uint32Array.from({ length: n }, (_, i) => i), keep = [], lost = [], edge = new Set(), h0 = geo.hair?.[0] ?? n;
+  for (let i = 0; i < n; i++) H[i] = beyond(b, _u.set(P.getX(i) / sc.x, P.getY(i) / sc.y, P.getZ(i) / sc.z));
+  for (let i = 0; i < I.length; i += 3) { const x = I[i], y = I[i + 1], z = I[i + 2], k = (H[x] > 0) + (H[y] > 0) + (H[z] > 0); if (k) lost.push(x, y, z); if (k < 3) { keep.push(x, y, z); if (k) for (const j of [x, y, z]) if (H[j] > 0) edge.add(j); } }
+  if (!lost.length) return null; const from = P.array.slice(), tint = K?.array.slice();
+  for (const i of edge) { _u.set(from[i * 3] / sc.x, from[i * 3 + 1] / sc.y, from[i * 3 + 2] / sc.z).sub(O); const t = turn(b, _u), q = Math.hypot(_u.dot(b.u), _u.dot(b.v)), R = at(b, t) + (i >= h0 ? .0035 : 0); place(b, t, q > R + .012 && i < h0 ? q : R, jag(b, t), _u); P.setXYZ(i, _u.x * sc.x, _u.y * sc.y, _u.z * sc.z); }
+  if (K && paint) for (let i = 0; i < n; i++) { const h = Math.min(0, H[i]) + .004 * Math.sin(P.getX(i) * 700) * Math.sin(P.getY(i) * 610 + P.getZ(i) * 540); if (h < -.03) continue; const a = clamp(1.02 + h * 38, 0, .94) * paint; K.setXYZ(i, lerp(K.getX(i), .13, a), lerp(K.getY(i), .008, a), lerp(K.getZ(i), .008, a)); if (geo.wet && a > .3) geo.wet[i] = 1; }
+  P.needsUpdate = true; if (K) K.needsUpdate = true; geo.setIndex(keep); geo.full = undefined; geo.lists = undefined; geo.hair = undefined; geo.boundingSphere = null; return { lost, from, tint, nor: geo.attributes.normal?.array };
+}
+const join = l => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'color', 'normal']) { const a = new Float32Array(l.reduce((s, q) => s + q.attributes[n].array.length, 0)); let i = 0; for (const q of l) { a.set(q.attributes[n].array, i); i += q.attributes[n].array.length; } g.setAttribute(n, new THREE.BufferAttribute(a, 3)); } return g; };
+// What you look into: skin, the pale edge of the bone with its splinters, and inside it brain, or behind a face, its hollows
+export function opening(b, sc) {
+  const rnd = dice(b.seed + 11), T = teeth(rnd, 46), T2 = teeth(rnd, 17), K = 184, P = [], C = [], I = [], empty = clamp((b.gone - .03) / .045, 0, 1), deep = b.face ? .02 + .012 * empty : lerp(.013, .046, empty), S = Math.sin; b.floor = deep + .012;
+  const chipped = t => clamp(.55 + .8 * S(t * 4 + b.h[1]) + .5 * S(t * 11 + b.h[0]), 0, 1), bone = t => -.003 + chipped(t) * (.003 + b.j * (.0085 * T(t) + .011 * T2(t))), wide = t => .0045 + .004 * S(t * 7 + b.h[3]) * S(t * 3), skinCut = t => -.0016 - .004 * Math.max(0, S(t * 4 + b.h[3])), rings = [ // share of the radius or metres in from it, height, colour
+    [t => .0012, t => skinCut(t) - .004, '#4a0d0b'], [t => .0006, skinCut, '#7d2f24'], [t => -.0022, t => skinCut(t) + .001, '#8f4a3a'], [t => -.0036, t => skinCut(t) + .0006, '#6a1410'], [t => -.004, t => bone(t) * .9, '#a98c6c'], [t => -.0058, t => bone(t), '#cdbd98'], [t => -.0062 - wide(t) * .5, t => bone(t) * .78, '#a3705a'], [t => -.0066 - wide(t), t => bone(t) * .5 - .001, '#b7a07c'], [t => -.0074 - wide(t), t => -.007, '#4a100d']];
+  const fold = (x, y) => Math.abs(S(x * 210 + 2.2 * S(y * 150 + b.h[0])) * S(y * 190 + 1.9 * S(x * 130 + b.h[2]))) ** .6, M = 22, put = (t, r, h, c) => { place(b, t, Math.max(0, r), h + jag(b, t) * clamp(r / at(b, t), 0, 1) ** 3, _u); P.push(_u.x * sc.x, _u.y * sc.y, _u.z * sc.z); C.push(c.r, c.g, c.b); };
+  for (const [r, h, c] of rings) for (let i = 0; i <= K; i++) { const t = i % K / K * TAU; col.set(c).multiplyScalar(1 + .22 * S(t * 37 + r(t) * 900)).lerp(mix.set('#4d0807'), clamp(.42 + .34 * S(t * 6 + b.h[0]) * S(t * 13) + .3 * S(t * 2 + b.h[2]), .05, .92)); put(t, at(b, t) + r(t), h(t), col); }
+  for (let j = 1; j <= M; j++) for (let i = 0; i <= K; i++) { const t = i % K / K * TAU, k = 1 - j / M, R = (at(b, t) - .0076 - wide(t)) * k, x = Math.cos(t) * R, y = S(t) * R, f = fold(x + b.h[0] * .1, y + b.h[1] * .1), well = 1 - k ** 3.2, h = b.face ? -deep * well * (.55 + .7 * Math.abs(S(x * 75) * S(y * 62 + b.h[1]))) : -deep * well + (1 - empty * .4) * .0085 * (f - .5) * Math.min(1, j / 5);
+    if (b.face) col.set('#7d2620').lerp(mix.set('#1a0304'), clamp(well * 1.1 - f * .35, 0, .9)); else col.set('#9b625a').lerp(mix.set('#4a0f0e'), clamp((1 - f) * 1.15 + empty * .28 * well + .16 * S(x * 90 + y * 60), 0, .96)); put(t, R, h, col); }
+  const L = rings.length + M; for (let j = 0; j < L - 1; j++) for (let i = 0; i < K; i++) { const a = j * (K + 1) + i; I.push(a, a + 1, a + K + 1, a + 1, a + K + 2, a + K + 1); }
+  // flaps of scalp, hanging outward from the edge and lying back against the head
+  for (let f = 0, F = 5 + rnd(5) | 0; f < F; f++) { const t0 = rnd(TAU), w = rnd(.09, .2), len = rnd(.007, .021), o = P.length / 3; for (let j = 0; j <= 5; j++) { const s = j / 5; for (const e of [-1, 1]) { const t = t0 + e * w * (1 - s) ** .7 + .1 * s * S(f * 3); col.set(e > 0 ? '#7a3428' : '#5a1511').lerp(mix.set('#3a0606'), s * .6); place(b, t, at(b, t) + .0015 + .0055 * S(s * 2.6), jag(b, t) - .001 - len * s, _u); P.push(_u.x * sc.x, _u.y * sc.y, _u.z * sc.z); C.push(col.r, col.g, col.b); } if (j < 5) { const v = o + j * 2; I.push(v, v + 2, v + 1, v + 1, v + 2, v + 3); } } }
+  // broken plates of skull still standing round the edge, some bent out, some pushed in, with long uneven points
+  const spikes = []; for (let f = 0, F = 19 + rnd(8) + empty * 6 | 0; f < F; f++) { const t = (f + rnd(.85)) / F * TAU, w = rnd(.007, .02), h = rnd(.011, .027) * (rnd() < .3 ? 1.5 : 1) * b.j, lean = rnd(-.75, .85), g = blade(rnd, w, h, .0011, rnd(-.15, .3)), r = at(b, t) - .0056; if (r < .012) continue; const y = _a.copy(b.n).multiplyScalar(Math.cos(lean)).addScaledVector(b.u, Math.cos(t) * Math.sin(lean)).addScaledVector(b.v, Math.sin(t) * Math.sin(lean)).normalize(), x = _b.copy(b.u).multiplyScalar(-Math.sin(t)).addScaledVector(b.v, Math.cos(t)), z = _c.crossVectors(x, y); g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition(place(b, t, r, jag(b, t) - .004, _u))); g.scale(sc.x, sc.y, sc.z); spikes.push(g); }
+  // chips of bone lying in it
+  for (let f = 0, F = 5 + empty * 7; f < F; f++) { const t = rnd(TAU), r = at(b, t) * rnd(.25, .84), h = -deep * (1 - (r / at(b, t)) ** 2.4) + .004, o = P.length / 3, s = rnd(.003, .0075); for (let k = 0; k < 3; k++) { place(b, t, r, h, _u); _u.x += rnd(-s, s); _u.y += rnd(-s, s); _u.z += rnd(-s, s); P.push(_u.x * sc.x, _u.y * sc.y, _u.z * sc.z); col.set(k ? '#cbbb98' : '#8a4236'); C.push(col.r, col.g, col.b); } I.push(o, o + 1, o + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(join([g.toNonIndexed(), ...spikes]), mat()); m.castShadow = m.receiveShadow = true; return m;
+}
+// The piece that went, broken into a few plates: hair and skin outside, bone inside
+export function shards(cut, b, sc, most = 4) {
+  const rnd = dice(b.seed + 29), m = Math.max(1, Math.min(most, 1 + b.gone * 60 | 0)), off = rnd(6), set = Array.from({ length: m }, () => ({ P: [], C: [] })), { lost, from, tint } = cut, S = Math.sin;
+  for (let i = 0; i < lost.length; i += 3) { const v = [0, 1, 2].map(k => { const j = lost[i + k] * 3; return V(from[j], from[j + 1], from[j + 2]); }), c = V().add(v[0]).add(v[1]).add(v[2]).divideScalar(3), t = turn(b, _d.set(c.x / sc.x, c.y / sc.y, c.z / sc.z).sub(O)) + off + .35 * S(c.length() * 200), s = set[(((t / TAU) % 1 + 1) % 1 * m | 0) % m]; if (beyond(b, _u.set(c.x / sc.x, c.y / sc.y, c.z / sc.z)) < 0) continue;
+    for (const k of [0, 1, 2]) { const q = v[k], j = lost[i + k] * 3; s.P.push(q.x, q.y, q.z); s.C.push(tint[j], tint[j + 1] * .8, tint[j + 2] * .8); } for (const k of [0, 2, 1]) { const q = v[k]; _u.copy(q).sub(O).setLength(.0065); s.P.push(q.x - _u.x, q.y - _u.y, q.z - _u.z); col.set('#bfae88').lerp(mix.set('#5a0f0d'), clamp(.5 + .6 * S(q.x * 260) * S(q.y * 230 + q.z * 190), 0, 1)); s.C.push(col.r, col.g, col.b); } }
+  return set.filter(s => s.P.length > 40).map(({ P, C }) => { const c = V(); for (let i = 0; i < P.length; i += 3) c.add(_u.set(P[i], P[i + 1], P[i + 2])); c.divideScalar(P.length / 3); for (let i = 0; i < P.length; i += 3) { P[i] -= c.x; P[i + 1] -= c.y; P[i + 2] -= c.z; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const M = new THREE.Mesh(g, mat()); M.castShadow = true; return { m: M, at: c }; });
+}
+// Whatever sits on the head and draws itself anew (the face) hides behind what is left
+export function sink(b, p) { for (let i = 0; i < p.length; i += 3) { _u.set(p[i], p[i + 1], p[i + 2]); if (beyond(b, _u) < -.0015) continue; _d.subVectors(_u, O); const t = turn(b, _d), q = Math.hypot(_d.dot(b.u), _d.dot(b.v)); place(b, t, q * .35, -(b.floor || .03), _u); p[i] = _u.x; p[i + 1] = _u.y; p[i + 2] = _u.z; } }
+export const heart = O;
