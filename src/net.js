@@ -18,7 +18,7 @@ const JOB_KEYS = Object.keys(JOBS);
 const NPCS = ['dummy', 'enemy', 'friend', 'civilian', 'corpse', 'heavy', 'big', 'small'];
 const KINDS = ['gun', 'mag', 'shell', 'ball', 'nade', 'prop', 'med', 'junk', 'armor'], BALL_KEYS = Object.keys(BALLS), PROP0 = 0xf000;
 const SOUNDS = ['magin', 'magout', 'boltback', 'boltfwd', 'shellin', 'dry', 'pickup', 'punch', 'doorkick', 'fall', 'bone', 'gore', 'tape', 'voice', 'pin', 'whoosh'];
-const DELAY = 110, MAX = 3800, r3 = v => Math.round(v * 1000) / 1000, _q = Q(), _v = V(), _ax = V();
+const DELAY = 110, MAX = 3800, SILENT = 20000, r3 = v => Math.round(v * 1000) / 1000, _q = Q(), _v = V(), _ax = V();
 const clip = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, n);
 export const cleanName = s => clip(s, 12) || 'Player';
 
@@ -112,7 +112,8 @@ export class Net {
       case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); if (d.rocket) G.backblast(from, dir, c, true); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
       case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9), round = a.length > 12 ? ROUND_KEYS[a[12]] : undefined, v = clamp(num(13), 0, 1400); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen, round, v }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen, round, v); return; }
       case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
-      case 'crush': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && num(8) > (p.crush || 0)) c.crushLook(p, P(2).clampLength(0, .4), P(5).normalize(), clamp(num(8), 0, 1)); return; }
+      case 'crush': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && num(8) > (p.crush || 0)) c.crushLook(p, P(2).clampLength(0, .4), P(5).normalize(), clamp(num(8), 0, 1), num(9) | 0); return; }
+      case 'hang': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && !p.hang && p.parent && !/head|chest/.test(p.name)) c.dangleLook(p, P(2).clampLength(0, 1)); return; }
       case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
       case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
       case 'drone': G.drones.told(peer.n, a); return;
@@ -198,9 +199,10 @@ export class Net {
   }
 
   update() {
-    const now = performance.now(); if (now < this.next) return; this.next = Math.max(now - 20, this.next + this.link.rate);
-    for (const p of [...this.players.values()]) if (!p.me && p.id !== this.link.id && this.host && now - p.last > 12000) this.leave(p.id);
-    if (!this.host && now - (this.heard || this.born) > (this.heard ? 12000 : 15000)) return this.game.netLost(this.heard ? 'Lost the connection to the host.' : 'No game with that code.');
+    const now = performance.now(), slept = now - (this.ran || now); this.ran = now; if (slept > 1500) { if (this.heard) this.heard += slept; for (const p of this.players.values()) p.last += slept; } // this page was the one asleep: what the others sent meanwhile is still waiting to be read
+    if (now < this.next) return; this.next = Math.max(now - 20, this.next + this.link.rate);
+    for (const p of [...this.players.values()]) if (!p.me && p.id !== this.link.id && this.host && now - p.last > SILENT) this.leave(p.id);
+    if (!this.host && now - (this.heard || this.born) > (this.heard ? SILENT : 15000)) return this.game.netLost(this.heard ? 'Lost the connection to the host.' : 'No game with that code.');
     for (const [k, o] of this.pulls) this.ev('pull', k >> 4, k & 15, r3(o[0]), r3(o[1]), r3(o[2]), r3(o[3])); this.pulls.clear();
     const pkt = { t: Math.round(now), r: this.rid, h: this.host ? undefined : [this.name, this.side, this.fig.seed, this.fig.cm, this.fig.build, this.fig.uni || 0], a: {} }; for (const p of this.players.values()) if (p.ev) pkt.a[p.n] = p.ev;
     if (this.host) pkt.w = this.snapshotWorld();

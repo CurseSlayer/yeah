@@ -7,7 +7,7 @@ const EVERY = 6, _p = V(), _d = V(), _h = V(), _a = V(), _pole = V(), _q = Q(), 
 const put = (p, parent) => p.p.copy(p.a1).applyQuaternion(parent.q).add(parent.p).sub(_p.copy(p.a2).applyQuaternion(p.q)); // hang a limb on its joint
 const own = c => ['R', 'L'].map(s => c.hands[s].item).filter(Boolean);
 
-export const mayRest = c => !c.remote && !c.ride && c.state === 'up' && c.rise >= 1 && c.alive && c.conscious && !c.crawling && !c.acts.length && !c.auto && !c.surrender && !c.cuffed && c.t > 1 && c.game.time > (c.nearT || 0) && c.stagger < .3 && c.grounded && own(c).every(i => i.kind === 'gun') && !c.hands.R.grab && !c.hands.L.grab && c.list.every(p => p.attached);
+export const mayRest = c => !c.remote && !c.ride && !c.hung && c.state === 'up' && c.rise >= 1 && c.alive && c.conscious && !c.crawling && !c.acts.length && !c.auto && !c.surrender && !c.cuffed && c.t > 1 && c.game.time > (c.nearT || 0) && c.stagger < .3 && c.grounded && own(c).every(i => i.kind === 'gun') && !c.hands.R.grab && !c.hands.L.grab && c.list.every(p => p.attached);
 // Somebody lying still, dead or senseless, needs nothing from the engine either
 const still = c => { if (c.remote || c.ride || c.state !== 'down' || c.conscious || c.t < 2 || c.game.time < (c.nearT || 0) || c.limpOn && c.conscious || own(c).length) return c.stillN = 0; const v = [c.parts.pelvis, c.parts.head, c.parts.shinR, c.parts.farmL].every(p => { const l = p.body.linvel(); return l.x * l.x + l.y * l.y + l.z * l.z < .02; }); return c.stillN = v ? (c.stillN || 0) + 1 : 0; };
 // Out of the physics engine's care

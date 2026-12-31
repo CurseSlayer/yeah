@@ -38,7 +38,7 @@ export class Bot {
     if (!c.alive || c.cuffed && !c.follow || c.surrender || this.role === 'dummy') { c.press('R', false); return this.role === 'dummy' && this.dummy(dt); }
     if (c.team === 2) return this.hostage(dt);
     if (c.part === 'killer' && this.game.mode === 'homicide') return this.stalk(dt);
-    this.waver(dt); if (c.surrender) return; this.supprOn = false;
+    if (this.lastStand(dt)) return; this.waver(dt); if (c.surrender) return; this.supprOn = false;
     if (c.state !== 'up') { this.spotTo = null; this.path = null; if (c.stage === 'out' || !c.conscious || !c.gun) { c.press('R', false); return; } this.floor = true; } else this.floor = false;
 
     this.think -= dt; this.lost += dt; this.alert = Math.max(0, (this.alert || 0) - dt);

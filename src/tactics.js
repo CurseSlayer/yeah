@@ -89,7 +89,7 @@ export const Tactics = {
     if (T.t <= 0) { this.throwing = null; const it = h.item, o = V().copy(p).addScaledVector(c.flat, .55); o.y += .22; c.throwItem('L'); it.body.setTranslation(o, true); G.phys.snap(it.body); const fl = clamp(d / 13, .7, 1.9), e = d * .045; it.body.setLinvel(V((T.at.x + rand(-e, e) - o.x) / fl, (T.at.y + .1 - o.y) / fl + 4.905 * fl, (T.at.z + rand(-e, e) - o.z) / fl), true); this.phase = 'hide'; this.phaseT = 2; }
   },
   // Live grenade about? Get away from it
-  dodge() { const p = this.c.pos(), m = this.game.gadgets.danger(p); if (m) return m; for (const i of this.game.items) if (i.kind === 'nade' && i.type !== 'smoke' && i.fuse != null && !i.holder && !i.boom) { const t = i.body.translation(), d = Math.hypot(t.x - p.x, t.z - p.z); if (d < 5.5) return [(p.x - t.x) / (d || 1), (p.z - t.z) / (d || 1)]; } return null; },
+  dodge() { const p = this.c.pos(), m = this.game.gadgets.danger(p); if (m) return m; for (const i of this.game.items) if (i.kind === 'nade' && i.type !== 'smoke' && i.fuse != null && (!i.holder || i.last && i.holder !== this.c) && !i.boom) { const t = i.body.translation(), d = Math.hypot(t.x - p.x, t.z - p.z); if (d < 5.5) return [(p.x - t.x) / (d || 1), (p.z - t.z) / (d || 1)]; } return null; },
 
   // ---- giving up ----
   // Rare on purpose. Being shot at makes people duck, not quit: it takes a gun in the face with nothing left to answer it, or being
@@ -98,7 +98,17 @@ export const Tactics = {
     const c = this.c, alone = this.mates().filter(o => o.pos().distanceTo(c.pos()) < 34).length === 0, hurt = clamp((66 - c.blood) / 30, 0, 1) + (c.legsOut === 2 ? .5 : c.legsOut ? .25 : 0) + (c.hp.armR <= 0 ? .5 : 0) + Math.max(0, c.body.felt - .5) * .5, dry = !c.gun || !c.gun.chambered && !(c.spare[c.gun.type]?.length || c.loose[c.gun.type] || c.gun.mag) && !c.slots[2];
     return { alone, hurt, dry };
   },
-  stubborn() { return this.nerve > [0, .56, .92][this.game.opt.yield ?? 1]; },
+  // ---- the last grenade ----
+  // Down, badly hurt, and with enemies nearly on top of them, a very few pull the pin and hold on to it. They make up their mind once.
+  // Never with their own people or a captive close by. There are three seconds or so to get away, or to hit the hand that holds it
+  lastStand(dt) {
+    const c = this.c, G = this.game; if (this.grim) { c.press('R', false); return c.conscious; }
+    if ((this.grimT = (this.grimT || 0) - dt) > 0) return false; this.grimT = .4; const odds = [0, .14, .5][G.opt.last ?? 1]; if (this.grim === false || !odds || c.team > 1 || G.mode === 'homicide' || G.over || !c.conscious || c.surrender || c.cuffed || c.immortal || c.ride || c.state !== 'down' && c.legsOut < 2 || c.aid || (this.nades ?? 1) < 1) return false;
+    if (this.hopeless().hurt < 1.1) return false; const s = ['L', 'R'].find(s => c.handOk(s)); if (!s) return false; const near = (r, f) => G.chars.some(o => o !== c && o.alive && f(o) && o.pos().distanceTo(c.pos()) < r); if (!near(5.5, o => G.foes(c, o) && o.conscious && !o.surrender && !o.cuffed) || near(8, o => !G.foes(c, o))) return false;
+    this.grim = this.nerve > .45 && Math.random() < odds; if (!this.grim) return false; c.cancelActs(); c.drop(s); const it = new Item(G, 'nade', 'frag', c.at('hand' + s, 0, 0, 0)); c.take(it, s, true); if (c.hands[s].item !== it) { it.dispose(); return false; }
+    this.nades = (this.nades ?? 1) - 1; it.owner = c; it.last = true; it.fuse = 3.4; G.audio.at('pin', c.eye, 1); G.voice(c, 'nade'); G.warn(c.pos(), 9, `${c.name} has pulled the pin. Get away from them`, c); return true;
+  },
+  stubborn() { return this.grim || this.nerve > [0, .56, .92][this.game.opt.yield ?? 1]; },
   waver(dt) {
     const c = this.c, G = this.game; if (G.mode === 'homicide' || c.team > 1 || c.surrender || c.cuffed || !c.conscious || G.over || c.immortal || c.ride || this.stubborn()) return;
     if ((this.wavT = (this.wavT || 0) - dt) > 0) return; this.wavT = .25; const foes = G.chars.filter(o => G.foes(c, o) && o.alive && o.conscious && !o.surrender && !o.cuffed && o.state === 'up'); let by = null, near = 0;

@@ -145,7 +145,7 @@ export class Health {
     if ((Math.max(this.airR, this.airL) > .35 || this.sac > 90) && has('needle')) return 'needle'; if (open.some(w => w.rate > .06) && has('bandage')) return 'bandage'; if (this.inner > .25 && has('clot')) return 'clot'; if (this.blood < 72 && has('blood') && this.drip <= 0) return 'blood';
     if (this.brokenLimb() && has('splint')) return 'splint'; if (this.felt > .45) { if (has('morphine') && this.morph < .3) return 'morphine'; if (has('pills') && this.pills < .3) return 'pills'; } if (!this.awake && this.perf > .3 && has('adrenaline')) return 'adrenaline'; return open.length && has('bandage') ? 'bandage' : null;
   }
-  brokenLimb() { const c = this.c; return ['legR', 'legL', 'armR', 'armL'].find(z => c.hp[z] <= 0 && !this.splint[z] && c.parts[{ legR: 'shinR', legL: 'shinL', armR: 'farmR', armL: 'farmL' }[z]].attached); }
+  brokenLimb() { const c = this.c; return ['legR', 'legL', 'armR', 'armL'].find(z => c.hp[z] <= 0 && !this.splint[z] && c.parts[{ legR: 'shinR', legL: 'shinL', armR: 'farmR', armL: 'farmL' }[z]].attached && !['shin', 'foot', 'farm', 'hand', 'thigh', 'uarm'].some(n => c.parts[n + z.slice(-1)]?.hang && (/arm|hand/.test(n) === (z[0] === 'a')))); }
   use(key) { // returns what the patient or medic is told, or null if it would do nothing
     const c = this.c, w = c.worst();
     switch (key) {
