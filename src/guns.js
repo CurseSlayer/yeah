@@ -73,8 +73,9 @@ export const GUNS = {
     box: [[0, .03, -.08, .015, .026, .11], [0, -.03, .015, .013, .045, .02]],
   },
   sawnoff: {
+    chambers: [[-.0128, .022, .0478], [.0128, .022, .0478]],
     name: 'Dvoika 12 sawn-off', short: 'Dvoika 12', blurb: 'Two barrels, breaks open to load', slot: 2, two: false, auto: false, brk: 'drop', round: 'shell', rpm: 220, dmg: 16, pellets: 10, speed: 380, cap: 2, loose: 14, weight: 1.9, sight: .068,
-    recoil: 3.6, climb: 26, spread: .06, support: V(-.012, -.012, .0), muzzle: V(0, .04, -.27), magAt: V(0, .04, -.05), bolt: V(0, .02, -.06), boltTravel: 0, eject: V(0, .06, -.03), sound: 'shotgun',
+    recoil: 3.6, climb: 26, spread: .06, support: V(-.012, -.012, .0), muzzle: V(0, .04, -.27), magAt: V(0, .04, -.05), bolt: V(0, .02, -.1), boltTravel: 0, eject: V(0, .06, -.03), sound: 'shotgun',
     box: [[0, .035, -.13, .024, .022, .14], [0, -.02, .02, .014, .045, .03]],
   },
   battle: {
@@ -150,7 +151,7 @@ export const GUNS = {
   },
   belt: {
     name: 'Kaban 76 belt machine gun', short: 'Kaban 76', blurb: '7.6 mm, a hundred rounds in a box, and it weighs like it', slot: 1, two: true, auto: true, rpm: 650, dmg: 60, speed: 820, cap: 100, mags: 1, weight: 9.4, sight: .112, slow: .74,
-    recoil: 1.35, climb: 6.4, spread: .0036, support: V(0, .03, -.29), muzzle: V(0, .06, -.8), magAt: V(-.03, -.01, -.13), bolt: V(.028, .056, -.03), boltTravel: .1, eject: V(.034, .04, -.1), sound: 'battle', rate: .92,
+    recoil: 1.35, climb: 6.4, spread: .0036, support: V(0, .03, -.29), muzzle: V(0, .06, -.8), magAt: V(-.03, -.01, -.13), belt: { in: V(-.029, .07, -.125), out: V(-.058, -.03, -.13), r: .006, len: .066, pitch: .0138, tip: '#8a5a34' }, magHold: V(-.045, -.1, 0), bolt: V(.028, .056, -.03), boltTravel: .1, eject: V(.034, .04, -.1), sound: 'battle', rate: .92,
     box: [[0, .045, -.13, .03, .055, .2], [0, .055, -.56, .018, .024, .24], [0, .02, .15, .018, .055, .12]],
   },
   plinker: {
@@ -159,8 +160,9 @@ export const GUNS = {
     box: [[0, .035, -.12, .02, .035, .17], [0, .04, -.42, .012, .018, .18], [0, .005, .13, .015, .045, .11]],
   },
   twins: {
+    chambers: [[-.0128, .028, .0538], [.0128, .028, .0538]],
     name: 'Dubrava 12 double shotgun', short: 'Dubrava 12', blurb: 'Two long barrels for ducks, or whatever flies', slot: 1, two: true, auto: false, brk: 'drop', round: 'shell', rpm: 260, dmg: 19, pellets: 10, speed: 420, cap: 2, loose: 20, weight: 3.2, sight: .078,
-    recoil: 3.3, climb: 14, spread: .022, support: V(0, .014, -.26), muzzle: V(0, .048, -.72), magAt: V(0, .046, -.06), bolt: V(0, .02, -.07), boltTravel: 0, eject: V(0, .07, -.04), sound: 'shotgun', rate: .95,
+    recoil: 3.3, climb: 14, spread: .022, support: V(0, .014, -.26), muzzle: V(0, .048, -.72), magAt: V(0, .046, -.06), bolt: V(0, .02, -.118), boltTravel: 0, eject: V(0, .07, -.04), sound: 'shotgun', rate: .95,
     box: [[0, .035, -.1, .022, .035, .12], [0, .045, -.46, .022, .016, .26], [0, .0, .13, .016, .05, .11]],
   },
   thumper: {
@@ -186,7 +188,7 @@ export const GUNS = {
   },
   saw: {
     name: 'Medved 56 squad gun', short: 'Medved 56', blurb: '5.6 mm, a soft bag of eighty, light enough to run with', slot: 1, two: true, auto: true, rpm: 760, dmg: 38, speed: 860, cap: 80, mags: 2, weight: 6.2, sight: .106, slow: .86,
-    recoil: .9, climb: 5, spread: .0036, support: V(0, .03, -.27), muzzle: V(0, .058, -.59), magAt: V(-.008, -.012, -.12), bolt: V(.024, .056, -.03), boltTravel: .085, eject: V(.034, .04, -.09), sound: 'lmg', rate: 1.12,
+    recoil: .9, climb: 5, spread: .0036, support: V(0, .03, -.27), muzzle: V(0, .058, -.59), magAt: V(-.008, -.012, -.12), belt: { in: V(-.0245, .063, -.115), out: V(-.036, -.006, -.12), r: .0047, len: .05, pitch: .0112, tip: '#8a5a34' }, magHold: V(-.035, -.06, 0), bolt: V(.024, .056, -.03), boltTravel: .085, eject: V(.034, .04, -.09), sound: 'lmg', rate: 1.12,
     box: [[0, .045, -.12, .026, .05, .17], [0, .05, -.42, .018, .026, .17], [0, .02, .14, .016, .05, .11]],
   },
   shakal: {
@@ -201,7 +203,7 @@ export const GUNS = {
   },
   truba: {
     name: 'Truba 9 submachine gun', short: 'Truba 9', blurb: '9 mm, a pipe with a magazine in its side. Always works', slot: 1, two: true, auto: true, rpm: 540, dmg: 29, speed: 365, cap: 32, mags: 4, weight: 2.8, sight: .09,
-    recoil: .5, climb: 3.4, spread: .0056, support: V(0, .034, -.27), muzzle: V(0, .05, -.43), magAt: V(-.04, .05, -.14), bolt: V(.02, .056, -.06), boltTravel: .08, eject: V(.03, .055, -.14), sound: 'smg', rate: .88,
+    recoil: .5, climb: 3.4, spread: .0056, support: V(0, .034, -.27), muzzle: V(0, .05, -.43), magAt: V(-.04, .05, -.14), magDir: V(-1, 0, 0), magHold: V(-.11, -.02, 0), bolt: V(.02, .056, -.06), boltTravel: .08, eject: V(.03, .055, -.14), sound: 'smg', rate: .88,
     box: [[0, .045, -.1, .02, .035, .17], [0, .05, -.33, .018, .02, .1], [0, .02, .14, .012, .045, .1]],
   },
   duty: {
@@ -252,7 +254,7 @@ export const GUNS = {
   },
   pan: {
     name: 'Tarelka 47 pan machine gun', short: 'Tarelka 47', blurb: '7.6 mm out of a dinner plate. Heavy, slow, and it never stops', slot: 1, two: true, auto: true, rpm: 550, speed: 840, cap: 47, mags: 2, weight: 9, sight: .148, slow: .75,
-    recoil: 1.35, climb: 6.2, spread: .0034, support: V(0, .026, -.31), muzzle: V(0, .056, -.84), magAt: V(0, .102, -.12), bolt: V(.024, .05, -.02), boltTravel: .1, eject: V(0, .0, -.1), sound: 'lmg', rate: .86,
+    recoil: 1.35, climb: 6.2, spread: .0034, support: V(0, .026, -.31), muzzle: V(0, .056, -.84), magAt: V(0, .102, -.12), magDir: V(0, 1, 0), magHold: V(-.12, .0, 0), turns: -1, bolt: V(.024, .05, -.02), boltTravel: .1, eject: V(0, .0, -.1), sound: 'lmg', rate: .86,
     box: [[0, .045, -.14, .028, .045, .2], [0, .055, -.6, .02, .024, .25], [0, .02, .14, .018, .055, .12]],
   },
   snail: {
@@ -284,6 +286,43 @@ export const GUNS = {
     name: 'Raketa 26 flare pistol', short: 'Raketa 26', blurb: 'Hangs a small sun over the field for half a minute', slot: 2, two: false, auto: false, brk: 'drop', launch: true, nade: 'flare', round: 'shell', what: 'light', rpm: 90, dmg: 10, speed: 72, cap: 1, loose: 8, weight: .8, sight: .068,
     recoil: 1.1, climb: 12, spread: .01, support: V(-.012, -.012, .0), muzzle: V(0, .04, -.19), magAt: V(0, .04, -.04), bolt: V(0, .02, -.05), boltTravel: 0, eject: V(0, .06, -.02), sound: 'thump', rate: 1.35,
     box: [[0, .035, -.09, .018, .022, .1], [0, -.02, .02, .014, .045, .02]],
+  },
+  liana: {
+    name: 'Liana 76 belt machine gun', short: 'Liana 76', blurb: 'The belt hangs free and the rate is frightening. Short bursts', slot: 1, two: true, auto: true, rpm: 1050, dmg: 60, speed: 800, cap: 75, mags: 2, weight: 10.8, sight: .104, slow: .72,
+    recoil: 1.2, climb: 7.4, spread: .0052, support: V(0, .028, -.34), muzzle: V(0, .056, -.84), magAt: V(-.05, .012, -.12), magHold: V(-.05, -.07, 0), belt: { in: V(-.027, .062, -.12), out: null, loose: true, n: 24, r: .006, len: .066, pitch: .0138, tip: '#8a5a34' }, bolt: V(.028, .05, -.03), boltTravel: .1, eject: V(0, .0, -.12), sound: 'lmg', rate: 1.16,
+    box: [[0, .045, -.13, .028, .05, .2], [0, .055, -.56, .022, .024, .26], [0, .02, .15, .018, .055, .12]],
+  },
+  tur: {
+    name: 'Tur 127 heavy machine gun', short: 'Tur 127', blurb: '12.7 mm from a belt. Meant for a tripod, so lie down with it', slot: 1, two: true, auto: true, rpm: 470, dmg: 190, speed: 820, cap: 50, mags: 1, weight: 17.5, sight: .134, slow: .56,
+    recoil: 2.7, climb: 9, spread: .003, support: V(0, .03, -.34), muzzle: V(0, .066, -1.12), magAt: V(-.045, -.02, -.15), magHold: V(-.07, -.12, 0), belt: { in: V(-.036, .08, -.15), out: V(-.082, -.046, -.15), r: .0098, len: .125, pitch: .0222, tip: '#7d3b2a', hw: .036 }, bolt: V(.026, .062, -.03), boltTravel: .13, eject: V(.04, .03, -.16), sound: 'heavy', rate: .96, rackT: [.3, .24],
+    box: [[0, .05, -.16, .036, .06, .24], [0, .062, -.76, .022, .026, .36], [0, .02, .16, .022, .06, .12]],
+  },
+  slon: {
+    name: 'Slon 20 anti-tank rifle', short: 'Slon 20', blurb: '20 mm. It was made for tanks, and it still bruises the shoulder behind it', slot: 1, two: true, auto: false, rpm: 46, dmg: 400, speed: 760, cap: 5, mags: 3, weight: 19, sight: .14, slow: .5,
+    recoil: 6.4, climb: 21, spread: .0009, support: V(0, .03, -.34), muzzle: V(0, .066, -1.3), magAt: V(0, .006, -.13), bolt: V(.024, .06, -.02), boltTravel: .15, eject: V(.04, .03, -.13), sound: 'big', rate: .82, rackT: [.34, .3],
+    box: [[0, .05, -.16, .034, .055, .25], [0, .062, -.86, .022, .026, .44], [0, .02, .17, .022, .06, .13]],
+  },
+  malina: {
+    name: 'Malina 45S silenced gun', short: 'Malina 45S', blurb: 'Fat slow rounds that never break the sound barrier', slot: 1, two: true, auto: true, quiet: .24, rpm: 560, dmg: 40, speed: 265, cap: 25, mags: 5, weight: 3.3, sight: .092,
+    recoil: .7, climb: 3.4, spread: .0038, support: V(0, .026, -.24), muzzle: V(0, .05, -.56), magAt: V(0, -.055, .012), bolt: V(0, .079, -.09), boltTravel: .06, eject: V(.03, .055, -.05), sound: 'supp', rate: .86,
+    box: [[0, .045, -.1, .022, .04, .13], [0, .05, -.4, .023, .024, .16], [0, .03, .13, .014, .035, .1]],
+  },
+  kvartet: {
+    chambers: [[-.0092, .0062, .0035, .0066], [.0092, .0062, .0035, .0066], [-.0092, .0262, .0035, .0066], [.0092, .0262, .0035, .0066]],
+    name: 'Kvartet 45 four-barrel pistol', short: 'Kvartet 45', blurb: 'Four barrels, four rounds and nothing that can jam', slot: 2, two: false, auto: false, brk: 'drop', round: 'cartridge', rpm: 210, dmg: 46, speed: 245, cap: 4, loose: 20, weight: .95, sight: .062,
+    recoil: 1.5, climb: 15, spread: .011, support: V(-.012, -.012, .0), muzzle: V(0, .034, -.142), magAt: V(0, .024, -.03), bolt: V(0, .016, -.038), boltTravel: 0, eject: V(0, .06, -.02), sound: 'magnum', rate: 1.1,
+    box: [[0, .03, -.06, .018, .026, .08], [0, -.02, .02, .014, .045, .02]],
+  },
+  drema: {
+    chambers: [[0, .02, .004, .0072]],
+    name: 'Drema 5 dart pistol', short: 'Drema 5', blurb: 'One sleeping dart. Ten seconds later they are on the floor, alive', slot: 2, two: false, auto: false, brk: 'drop', round: 'cartridge', what: 'sleep', sleep: true, quiet: .12, rpm: 90, dmg: 3, speed: 95, cap: 1, loose: 14, weight: .9, sight: .066,
+    recoil: .25, climb: 2.5, spread: .003, support: V(-.012, -.012, .0), muzzle: V(0, .038, -.22), magAt: V(0, .03, -.03), bolt: V(0, .018, -.04), boltTravel: 0, eject: V(0, .06, -.02), sound: 'supp', rate: 1.5,
+    box: [[0, .032, -.1, .014, .022, .11], [0, -.02, .02, .014, .045, .02]],
+  },
+  flamer: {
+    name: 'Zarya 3 flamethrower', short: 'Zarya 3', blurb: 'Burning petrol, twenty metres of it. Mind the wind, and never point it at your own feet', slot: 1, two: true, auto: true, launch: true, flame: true, what: 'fire', rpm: 1100, dmg: 20, speed: 19, cap: 110, mags: 1, weight: 9.8, sight: .104, slow: .7,
+    recoil: .05, climb: .25, spread: .02, support: V(0, .03, -.3), muzzle: V(0, .052, -.66), magAt: V(0, .003, -.13), magHold: V(-.05, -.08, 0), bolt: V(.018, .05, -.02), boltTravel: .03, eject: V(.03, .05, -.05), sound: 'hiss',
+    box: [[0, .045, -.1, .026, .045, .16], [0, .05, -.45, .022, .024, .2], [0, .02, .14, .016, .05, .11]],
   },
   taser: {
     name: 'Skat X2 stun gun', short: 'Skat X2', blurb: 'Two darts on wires. Five seconds of cramp, and then handcuffs', slot: 2, two: false, auto: false, launch: true, taser: true, what: 'shock', rpm: 50, dmg: 2, speed: 55, cap: 2, mags: 3, weight: .4, sight: .056,

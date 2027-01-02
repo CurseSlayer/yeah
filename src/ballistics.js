@@ -22,11 +22,14 @@ export const ROUNDS = {
   shot: { name: 'buckshot', g: 3.5, d: 8.4, curve: 'ball', i: 1, mush: 1.25, open: 1.2, hard: 2.1, yaw: 1, neck: 1, up: .12 },
   r68: { name: '6.8 mm high-pressure rifle', g: 8.7, d: 7.04, curve: 'G7', i: 1, mush: 1.12, hard: 1.2, yaw: 5, neck: .13, up: .36 },
   r127s: { name: 'slow heavy 12.7 mm', g: 48, d: 12.95, curve: 'G7', i: .98, mush: 1, hard: 1.15, yaw: 2.4, neck: .2, up: .07 },
+  r20: { name: '20 mm', g: 110, d: 20.1, curve: 'G7', i: 1.25, mush: 1, hard: 1.05, yaw: 2, neck: .3, up: .36 },
+  dart: { name: 'sleeping dart', g: 1.5, d: 2.4, curve: 'G1', i: 2.6, mush: 1, hard: 1.9, yaw: 1, neck: .05, up: 0 },
   frag: { name: 'steel splinter', g: .35, d: 5, curve: 'chip', i: 1, mush: 1, hard: 1.3, yaw: 1, neck: 1, up: 0 },
 };
 export const ROUND_KEYS = Object.keys(ROUNDS);
 for (const k of ROUND_KEYS) { const r = ROUNDS[k]; r.key = k; r.m = r.g / 1000; r.A = Math.PI * (r.d / 2000) ** 2; }
 export const LOADS = {
+  liana: 'r762', tur: 'r127', slon: 'r20', malina: 'p45', kvartet: 'p45', drema: 'dart',
   rifle: 'r556', carbine: 'r556', bullpup: 'r556', shorty: 'r556', burst: 'r556', saw: 'r556', lmg: 'r556', marksman: 'r762', battle: 'r762', belt: 'r762', orlov: 'r762', hunter: 'r762h', kolibri: 'r65', heavyrifle: 'r127', molot: 'r127', hush: 'r127s', xrifle: 'r68', cub: 'r762', pan: 'r762', linden: 'r762h',
   smg: 'p9', pistol: 'p9', machine: 'p9', wasp: 'p9', truba: 'p9', duty: 'p9', snail: 'p9', dart: 'p57', marta: 'p762', mallet: 'p50', duo: 'shot', quiet: 'p9s', shakal: 'p9s', veteran: 'p45', brick: 'p45', derringer: 'p45', revolver: 'p44', lever: 'p44', handcannon: 'p50', snub: 'p38', pocket: 'p22', plinker: 'p22', pdw: 'p57', drum: 'p762', shotgun: 'shot', sawnoff: 'shot', autoshot: 'shot', twins: 'shot', baraban: 'shot',
 };

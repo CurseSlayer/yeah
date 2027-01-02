@@ -26,13 +26,13 @@ const lane = (x, z) => { let b = z + Math.sin(x * .05) * 1.2; const t = o => { i
 const CRATERS = []; for (let i = 0; i < 190; i++) { const x = R(-112, 112), z = R(-84, 88); if (Math.abs(z) < 25 && Math.abs(x) < 31 || Math.abs(z) < 4.5 || Math.abs(x) < 30 && z > 48 || Math.hypot(x + 96, z - 27) < 24 || pad(x, z, 96, -27, 28, 16, 1) || pad(x, z, 48, 88, 19, 16, 1) || Math.abs(x) > 60 && i % 3) continue; CRATERS.push([x, z, R(1.4, 3.6)]); }
 // Everything about a piece of ground that has to be known before anything stands on it. front.js has another one
 export const HILL = {
-  HX: 160, HZ: 115, FLAGS, home: [3, 4], camp: 139, lane, holes: new Holes(CRATERS),
-  ditch: (x, z) => (Math.abs(z) < TR ? Math.min(Math.abs(x - zig(Math.round(z), 1)), Math.abs(x - zig(Math.round(z), -1))) : 99),
+  HX: 160, HZ: 115, FLAGS, home: [3, 4], camp: 139, lane, holes: new Holes(CRATERS.filter(([x, z, r]) => !pad(x, z, 80, 90, 6 + r, 6 + r, 1) && !pad(x, z, -48, 84, 7 + r, 6 + r, 1))), // nothing lands in a house
+  TR, trench: zig, ditch: (x, z) => (Math.abs(z) < TR ? Math.min(Math.abs(x - zig(Math.round(z), 1)), Math.abs(x - zig(Math.round(z), -1))) : 99),
   wood: (x, z) => step(-46, -56, z),
   town: (x, z) => Math.max(pad(x, z, 0, 0, 27, 22, 8), pad(Math.abs(x), z, 138, 0, 14, 15, 8) * .8, pad(x, z, 96, -27, 26, 11, 6) * .9, 1 - step(15, 22, Math.hypot(x + 96, z - 27))),
   bald: (x, z) => pad(x, z, 0, 0, 27, 22, 8) * .75 + pad(Math.abs(x), z, 138, 0, 14, 15, 8) * .65 + pad(x, z, 96, -29, 27, 13, 6) * .8 + (z < -52 ? .3 : 0) + (Math.hypot(x + 96, z - 27) < 20 ? .7 : 0),
   ground(x, z) {
-    const flat = Math.max(pad(x, z, 0, 0, 25, 22, 12), pad(x, z, 0, 65, 27, 13, 12), pad(Math.abs(x), z, 139, 0, 17, 18, 10), pad(x, z, 96, -27, 27, 12, 10), pad(x, z, 48, 88, 17, 13, 10), (1 - step(2.5, 13, Math.abs(z))), z < -64 || z > 52 ? 0 : 1 - step(2.5, 11, Math.abs(x)));
+    const flat = Math.max(pad(x, z, 80, 90, 6, 6, 12), pad(x, z, -48, 84, 7, 6, 12), pad(x, z, 0, 0, 28, 22, 12), pad(x, z, 0, 65, 27, 13, 12), pad(Math.abs(x), z, 139, 0, 17, 18, 10), pad(x, z, 96, -27, 27, 12, 10), pad(x, z, 48, 88, 17, 13, 10), (1 - step(2.5, 13, Math.abs(z))), z < -64 || z > 52 ? 0 : 1 - step(2.5, 11, Math.abs(x)));
     let y = (noise(x * .021 + 9, z * .021 + 4) * 6.4 - 2.7 + noise(x * .05, z * .05) * 1.5 + noise(x * .14, z * .14) * .35) * (1 - flat); y += 6 * (1 - step(4, 25, Math.hypot(x + 52, z + 88))) * (1 - flat) - 3.4 * (1 - step(11, 21, Math.hypot(x + 96, z - 27)));
     for (const s of [-1, 1]) if (Math.abs(z) < TR) { const d = Math.abs(x - zig(Math.round(z), s)), e = 1 - step(TR - 6, TR, Math.abs(z)), road = step(3, 7, Math.abs(z)); y = lerp(y, y - 1.05, (1 - step(1.1, 2.5, d)) * e * road); if (d > 2.4 && d < 4.6) y += .2 * Math.sin((d - 2.4) / 2.2 * Math.PI) * e * road; }
     y += this.holes.dig(x, z); const l = Math.abs(lane(x, z)); if (l < 3.2) y -= .05 * (1 - step(2, 3.2, l)); return y + rim(x, z, 160, 115);
@@ -123,7 +123,7 @@ export class Field extends GameMap {
     const mat = this.game.mats.soil = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97 }), tx = { value: grain() }; mat.onBeforeCompile = s => {
       s.uniforms.dtl = tx; s.vertexShader = 'attribute vec3 gnd; varying vec3 vG; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=gnd; vW=position;');
       s.fragmentShader = 'uniform sampler2D dtl; varying vec3 vG; varying vec3 vW; float gR=1., gHt=0.;\n' + s.fragmentShader.replace('varying vec3 vViewPosition;', BUMP).replace('#include <color_fragment>', `
-        { vec2 p=vW.xz; vec4 a=texture2D(dtl,p*.23), b=texture2D(dtl,p*.047+.3), c=texture2D(dtl,p*1.7), e=texture2D(dtl,mat2(.8,.6,-.6,.8)*p*vec2(5.2,1.3)), f=texture2D(dtl,mat2(.6,-.8,.8,.6)*p*vec2(1.5,6.1)); float far=smoothstep(14.,60.,length(vViewPosition));
+        { vec2 p=vW.xz; vec4 a=texture2D(dtl,p*.23), b=texture2D(dtl,p*.047+.3), c=mix(texture2D(dtl,p*1.7),texture2D(dtl,mat2(.8,.6,-.6,.8)*p*1.13),smoothstep(.4,.6,texture2D(dtl,p*.31+.6).a)), e=texture2D(dtl,mat2(.8,.6,-.6,.8)*p*vec2(5.2,1.3)), f=texture2D(dtl,mat2(.6,-.8,.8,.6)*p*vec2(1.5,6.1)); float far=smoothstep(14.,60.,length(vViewPosition));
         float g=smoothstep(.3,.62,vG.x*1.15+(a.a-.5)*.75+(c.a-.5)*.35-.06), blade=mix(max(e.r,f.r),.62,far*.7);
         vec3 turf=vColor*(.42+.62*blade+.38*b.a+.28*(a.a-.4)); turf=mix(turf,turf*vec3(1.32,1.12,.72),smoothstep(.5,.85,b.a)*.55); turf*=mix(1.,.72,smoothstep(.55,.2,c.a)*(1.-far));
         vec3 soil=mix(vec3(.15,.102,.062),vec3(.235,.185,.128),clamp(a.a*.9+c.r*.35-.2,0.,1.))*(.72+.5*c.r); float peb=smoothstep(.74,.83,texture2D(dtl,p*3.3).r*.75+c.r*.3)*(1.-far); soil=mix(soil,vec3(.36,.33,.28)*(.6+.6*c.r),peb*.7);
@@ -154,7 +154,7 @@ export class Field extends GameMap {
   // A slab of roof: w along x, L down the slope, turned a about x
   slope(mat, x, y, z, w, L, a, t = .06) { const g = new THREE.BoxGeometry(w, t, L), p = g.attributes.position, u = g.attributes.uv, s = this.M[mat].userData.size; for (let i = 0; i < p.count; i++) u.setXY(i, (p.getX(i) + x) / s, (a > 0 ? 1 : -1) * -p.getZ(i) / s); g.rotateX(a); g.translate(x, y, z); (this.bins[mat] ||= []).push(g); }
   house(x, z, w, d, ops, roof, o = {}) {
-    (this.rooms ||= []).push([x, z, w / 2, d / 2]); const H = this.H, mv = (l = [], q) => l.map(p => ({ ...p, at: p.at + q })), k = this.kit, trim = o.trim || '#6d6250', skin = this.skin = o.skin || 'stucco'; if (o.bare) this.inner = skin; this.wall('x', z - d / 2, x - w / 2, x + w / 2, mv(ops.n, x), -1); this.wall('x', z + d / 2, x - w / 2, x + w / 2, mv(ops.s, x), 1); this.wall('z', x - w / 2, z - d / 2, z + d / 2, mv(ops.w, z), -1); this.wall('z', x + w / 2, z - d / 2, z + d / 2, mv(ops.e, z), 1); this.skin = this.inner = null;
+    (this.rooms ||= []).push([x, z, w / 2, d / 2, ops, roof, o.bare]); const H = this.H, mv = (l = [], q) => l.map(p => ({ ...p, at: p.at + q })), k = this.kit, trim = o.trim || '#6d6250', skin = this.skin = o.skin || 'stucco'; if (o.bare) this.inner = skin; this.wall('x', z - d / 2, x - w / 2, x + w / 2, mv(ops.n, x), -1); this.wall('x', z + d / 2, x - w / 2, x + w / 2, mv(ops.s, x), 1); this.wall('z', x - w / 2, z - d / 2, z + d / 2, mv(ops.w, z), -1); this.wall('z', x + w / 2, z - d / 2, z + d / 2, mv(ops.e, z), 1); this.skin = this.inner = null;
     this.box('wood', x, -.96, z, w, 1, d, { ghost: true }); const wood = skin === 'boards';
     // Cornerstones, sills and shutters
     if (!wood) for (const a of [-1, 1]) for (const b of [-1, 1]) for (let i = 0, y = 0; y < H - .1; i++, y += .3) { const l = i % 2, u = l ? .5 : .3, v = l ? .3 : .5, c = ['#9a9486', '#8b867a', '#a29c8c'][i % 3]; k.of(STONE).box(u, .285, .06, c, x + a * (w / 2 + .14 - u / 2), y + .15, z + b * (d / 2 + .115)).box(.06, .285, v, c, x + a * (w / 2 + .115), y + .15, z + b * (d / 2 + .14 - v / 2)); } else for (const a of [-1, 1]) for (const b of [-1, 1]) k.of(GRAIN).box(.2, H, .2, '#4a3b2d', x + a * (w / 2 + .03), H / 2, z + b * (d / 2 + .03));
@@ -278,7 +278,7 @@ export class Field extends GameMap {
   // ---- alive ----
   setFlag(i, own, up) { const f = this.flags[i]; if (f.shown !== own) { f.shown = own; f.m.material.color.set(own === 0 ? '#5f8fbf' : own === 1 ? '#b5483a' : '#d8d4c4'); } f.m.position.y = f.y + 1.6 + 4.8 * clamp(up, 0, 1); }
   frame(dt, t) {
-    wind.value += dt * (.45 + this.game.air.speed * this.game.air.gust * .16); this.sow(this.game.cam.position);
+    wind.value += dt * (.45 + this.game.air.speed * this.game.air.gust * .16); this.sow(this.game.cam.position); this.dress.frame(dt);
     for (const f of this.flags) { const p = f.m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = f.base[i * 3]; p.setZ(i, Math.sin(x * 4 - t * 5 + f.x) * .13 * x); p.setY(i, f.base[i * 3 + 1] - x * .12 + Math.sin(x * 3 - t * 4) * .03 * x); } p.needsUpdate = true; }
     const cam = this.game.cam.position; for (const s of this.smokes) { s.t -= dt; if (s.t > 0) continue; s.t = .45; if (cam.distanceTo(s.p) > 5) this.game.fx.particle(s.p, V(rand(.3, .9), rand(1.2, 1.9), rand(-.2, .3)), .7, rand(3.5, 6), rand(5, 8), '#26231f', .38, .12, .08); }
   }

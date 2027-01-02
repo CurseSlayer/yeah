@@ -15,12 +15,12 @@ const lane = (x, z) => {
   if (z > -150 && z < 146 && Math.abs(z) > 1) { t((x + 116 + Math.sin(z * .05) * 3) * 1.2); t((x - 122 + Math.sin(z * .045) * 3) * 1.2); } if (Math.abs(x) < 122) { t((z - fz(x, 0)) * 1.2); t((z - fz(x, 1)) * 1.2); }
   if (Math.abs(z) < 44) { t((x + 44) * 1.3); t((x - 54) * 1.3); } return b;
 };
-const SITES = [[-204, 0, 36, 32], [204, 0, 36, 32], [-118, -126, 30, 22], [-112, 124, 34, 26], [118, -124, 32, 24], [136, 124, 62, 24], [-292, 0, 24, 30], [292, 0, 24, 30], [-44, 0, 30, 42], [55, 0, 30, 42]];
+const SITES = [[-204, 0, 36, 32], [204, 0, 36, 32], [-118, -126, 30, 22], [-112, 124, 34, 26], [118, -124, 32, 24], [136, 124, 62, 24], [-292, 0, 24, 30], [292, 0, 24, 30], [-44, 0, 30, 42], [55, 0, 30, 42], [217, -45, 17, 16], [-96, -62, 7, 6]];
 const HOLES = []; { let s = 11; const r = (a, b) => { s = (s * 1664525 + 1013904223) >>> 0; return a + s / 4294967296 * (b - a); }; for (let i = 0; i < 430; i++) { const x = r(-262, 262), z = r(-186, 186), q = r(1.4, 3.8); if (Math.abs(z) < 5 || SITES.some(([a, b, c, d]) => pad(x, z, a, b, c, d, 1)) || Math.abs(x - river(z)) < 20 || Math.abs(x) > 170 && i % 3 || Math.abs(lane(x, z)) < 5) continue; HOLES.push([x, z, q]); } }
 
 export const CROSSING = {
   HX, HZ, FLAGS, home: [0, 6], camp: 292, lane, holes: new Holes(HOLES), river,
-  ditch: (x, z) => (Math.abs(z) < TR ? Math.min(Math.abs(x - trench(Math.round(z), 1)), Math.abs(x - trench(Math.round(z), -1))) : 99),
+  TR, trench, ditch: (x, z) => (Math.abs(z) < TR ? Math.min(Math.abs(x - trench(Math.round(z), 1)), Math.abs(x - trench(Math.round(z), -1))) : 99),
   wood: (x, z) => clamp(step(-150, -168, z) + step(150, 172, z) + pad(x, z, -118, -126, 44, 34, 12) * .7, 0, 1),
   town: (x, z) => Math.max(pad(x, z, -44, 0, 22, 34, 8), pad(x, z, 55, 0, 24, 34, 8), pad(Math.abs(x), z, 204, 0, 28, 24, 8) * .85, pad(Math.abs(x), z, 292, 0, 18, 20, 8) * .8, pad(x, z, 118, -124, 28, 20, 6) * .95, pad(x, z, -118, -126, 20, 13, 8) * .8, pad(x, z, 140, 138, 60, 6, 2)),
   bald: (x, z) => pad(x, z, -44, 0, 22, 34, 8) * .75 + pad(x, z, 55, 0, 24, 34, 8) * .75 + pad(Math.abs(x), z, 204, 0, 28, 24, 8) * .6 + pad(Math.abs(x), z, 292, 0, 18, 20, 8) * .65 + pad(x, z, 118, -124, 28, 20, 6) * .8 + pad(x, z, -118, -126, 20, 13, 8) * .7 + pad(x, z, 140, 138, 60, 6, 2) * 2 + (1 - step(12, 16, Math.abs(x - river(z)))) * 2,

@@ -109,14 +109,14 @@ export class Net {
     const G = this.game, num = i => (Number.isFinite(a[i]) ? a[i] : 0), P = i => V(num(i), num(i + 1), num(i + 2)), mine = c => c && c.own === this.n;
     const struck = () => { const c = this.char(a[0]), p = c?.list[a[1]]; if (!p) return null; return { c, part: p.name, at: P(2).clampLength(0, .5).applyQuaternion(_q.copy(p.body.rotation())).add(p.body.translation()), d: P(5).normalize(), dmg: clamp(num(8), 0, 200), by: this.char(a[9]) }; };
     switch (k) {
-      case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); if (d.rocket) G.backblast(from, dir, c, true); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
+      case 'shot': { const c = this.char(a[0]), key = GUN_KEYS[a[1]], d = c?.gun?.type === key ? c.gun.def : GUNS[key]; if (!c || c.own !== peer.n || !d) return; const from = P(2), dir = P(5).normalize(); if (d.flame) return G.fire.jet(c, from, dir, true); if (!d.launch) spray(G, from, dir, d, c, num(8), true); G.fx.muzzle(from, dir, d); G.audio.at(d.sound, from, 1, { rate: d.rate }); if (d.rocket) G.backblast(from, dir, c, true); const g = c.gun; if (g) { g.boltT = d.pump || d.brk ? 0 : 1; if (!d.pump && !d.brk) G.fx.casing(g); } G.noise(c, from, 38 * (d.loud || d.quiet || 1)); return; }
       case 'hit': { const h = struck(); if (!h) return; const pen = clamp(num(11), 0, 9), round = a.length > 12 ? ROUND_KEYS[a[12]] : undefined, v = clamp(num(13), 0, 1400); if (mine(h.c)) h.c.hit(h.part, h.at, h.d, h.dmg, { owner: h.by, blade: a[10] === 1 || a[10] === 2, chop: a[10] === 2, pen, round, v }); else h.c.hitLook(h.part, h.at, h.d, h.dmg, h.by, a[10] | 0, pen, round, v); return; }
       case 'blunt': { const h = struck(); if (h && mine(h.c)) h.c.blunt(h.part, h.at, h.d, Math.min(38, h.dmg), h.by, !!a[10]); else h?.c.bluntLook(h.part, h.at, h.d, h.c.helm.lv && h.part === 'head' ? h.dmg * .3 : h.dmg); return; }
       case 'crush': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && num(8) > (p.crush || 0)) c.crushLook(p, P(2).clampLength(0, .4), P(5).normalize(), clamp(num(8), 0, 1), num(9) | 0); return; }
       case 'bite': { const c = this.char(a[0]), p = c?.parts.head; if (c?.own === peer.n && c.remote && p?.attached && (p.bites?.length || 0) < 6 && P(1).lengthSq() > .5) c.biteLook(P(1).normalize(), clamp(num(4), .02, .09), P(5).clampLength(0, 1), num(8) | 0); return; }
       case 'hang': { const c = this.char(a[0]), p = c?.list[a[1]]; if (c?.own === peer.n && c.remote && p?.attached && !p.hang && p.parent && !/head|chest/.test(p.name)) c.dangleLook(p, P(2).clampLength(0, 1)); return; }
       case 'cough': { const c = this.char(a[0]); if (c?.own === peer.n) c.cough(); return; }
-      case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
+      case 'pull': { const c = this.char(a[0]), p = c?.list[a[1]]; if (!mine(c) || !p) return; c.shove(.12, true); p.body.applyImpulse(P(2).clampLength(0, 45), true); if (c.state === 'up') c.balance -= Math.min(.1, num(5)) * .35; return; }
       case 'drone': G.drones.told(peer.n, a); return;
       case 'ride': { const c = this.char(a[0]); if (c?.own === peer.n && c.remote) G.motor.told(c, num(1), num(2) | 0); return; }
       case 'vhit': { const v = this.things.get(a[0]); if (v?.veh && v.own === this.n) v.hurt(clamp(num(1), 0, 900), this.char(a[2])); return; }
@@ -129,6 +129,10 @@ export class Net {
       case 'boom': G.boomAt(P(0), this.char(a[3]), clamp(num(4) || 1, .5, 1.6)); return;
       case 'smoke': G.gadgets.puffOut(P(0), true); return;
       case 'flare': G.tools.light(P(0), true); return;
+      case 'petrol': G.fire.burst(P(0), this.char(a[3]), true); return;
+      case 'mine': { const n = P(3); if (n.length() > .5 && G.fire.mines.length < 40) G.fire.set(P(0), n.normalize(), this.char(a[6])); return; }
+      case 'unmine': G.fire.gone(P(0)); return;
+      case 'alight': { const c = this.char(a[0]), by = this.char(a[1]); if (mine(c) && by?.own === peer.n && by.pos().distanceTo(c.pos()) < 30) G.fire.light1(c, 1, by); return; }
       case 'zap': { const c = this.char(a[0]), by = this.char(a[1]); if (mine(c) && by?.own === peer.n && by.pos().distanceTo(c.pos()) < 10) G.tools.shock(c, by); return; }
       case 'mortar': G.gadgets.told(num(0) ? 1 : 0, P(1), num(4)); return;
       case 'cig': { const c = this.char(a[0]); if (c?.own === peer.n && c.remote) G.gadgets.smoke(c, !!a[1], true); return; }

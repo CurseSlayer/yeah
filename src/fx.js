@@ -129,9 +129,9 @@ export class FX {
     this.flashL.position.copy(p).addScaledVector(dir, .25); this.flashL.intensity = 14 * big;
     for (let i = 0; i < 3 * big; i++) this.particle(p, V().copy(dir).multiplyScalar(rand(.6, 2.4)).add({ x: rand(-.2, .2), y: rand(0, .4), z: rand(-.2, .2) }), .05, rand(.3, .6), rand(.5, 1.2), '#a9a6a0', .2, 3, .25);
   }
-  casing(g, live) {
+  casing(g, live, link) {
     const q = Q().copy(g.body.rotation()), p = g.world(g.def.eject), v = V(rand(1.4, 2.4), rand(1, 1.9), rand(0, .7)).applyQuaternion(q).add(g.v || V());
-    const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.round === 'shell' || g.def.shellGun ? 1.9 : g.def.speed > 600 ? 1.05 + (g.def.dmg > 60 ? .3 : 0) : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c);
+    const c = { p, v, q: q.clone(), w: V(rand(-20, 20), rand(-20, 20), rand(-20, 20)), i: this.caseI = (this.caseI + 1) % 90, s: g.def.round === 'shell' || g.def.shellGun ? 1.9 : g.def.speed > 600 ? 1.05 + (g.def.dmg > 60 ? .3 : 0) : .7, bounces: 0 }; this.cases = this.cases.filter(o => o.i !== c.i); this.cases.push(c); if (g.def.belt && !link) { this.casing(g, live, true); const l = this.cases[this.cases.length - 1]; l.s = .5; l.v.applyAxisAngle(UP, rand(-.5, .5)).multiplyScalar(.7); } /* and the empty link after it */
   }
   // Flash and fireball, then earth thrown up in a column, a skirt of dust along the ground, and smoke that hangs about
   explosion(p, big = 1) { this.game.eyes.flash(p, 1.2 * big);

@@ -9,6 +9,8 @@ import { ATT, SLOTS, fit, dress, bare } from './attach.js';
 import { vestKit, helmKit, visor, HELMS } from './armor.js';
 import { Face } from './face.js';
 import { hatKit } from './uniforms.js';
+import { still } from './feed.js';
+import { engrave } from './gundetail.js';
 
 const cache = {}; let rig;
 function figure(o, lying, face) {
@@ -25,7 +27,7 @@ function model(kind, type, opt) {
   if (kind === 'npc') return figure(dress1(DOLL[type]), type === 'corpse', type === 'corpse' ? { alive: false, pale: .8 } : {}); let k = new Kit(), mat = itemMat();
   if (kind === 'armor') { (type[0] === 'v' ? vestKit : helmKit)({ kit: '#3b4a38', pot: '#4c4f3a' }, +type[4]).g.forEach(g => k.g.push(g)); const m = new THREE.Mesh(k.geo(), mat); if (type === 'helm3') m.add(visor()); return m; }
   if (kind === 'att') { const [s, v] = type.split(':'), on = v === '4' && s === 'muzzle' ? 'shotgun' : 'rifle', a = bare(on); a[SLOTS.indexOf(s)] = +v; const d = fit(on, a); if (s === 'mag') return new THREE.Mesh(magGeo(d), mat); dress(k, d); return new THREE.Mesh(k.geo(), mat); }
-  if (kind === 'gun') { const d = fit(type, opt?.att); d.build(k); dress(k, d); const b = new Kit(); d.boltMesh(b); k.add(b.geo(), null, d.bolt.x, d.bolt.y, d.bolt.z); if (d.mag) { k.add(magGeo(d), null, d.magAt.x, d.magAt.y, d.magAt.z); } }
+  if (kind === 'gun') { const d = fit(type, opt?.att); d.build(k); engrave(k, type, d); dress(k, d); const b = new Kit(); d.boltMesh(b); k.add(b.geo(), null, d.bolt.x, d.bolt.y, d.bolt.z); if (d.cover) { const c = new Kit(); d.cover.build(c); k.add(c.geo(), null, d.cover.at.x, d.cover.at.y, d.cover.at.z); } if (d.belt) still(k, d); if (d.mag && !d.belt?.loose) { k.add(magGeo(d), null, d.magAt.x, d.magAt.y, d.magAt.z); } }
   else if (kind === 'junk') { k = propShape(type).k; mat = junkMat(); } else if (kind === 'med') { medLook(k, type); mat = junkMat(); } else if (kind === 'ball') return new THREE.Mesh(ballGeo(type, BALLS[type].r), junkMat());
   else k.ball(.032, '#3f4630', 0, 0, 0, [1, 1.3, 1]).ycyl(.012, .03, '#4b4d50', 0, .052, 0).box(.008, .06, .012, '#4b4d50', .02, .035, 0, 0, 0, .25);
   return new THREE.Mesh(k.geo(), mat);

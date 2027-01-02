@@ -66,7 +66,7 @@ export { tex, speck, cracks };
 export class GameMap {
   constructor(game) {
     this.game = game; this.phys = game.phys; this.scene = new THREE.Group(); game.scene.add(this.scene); this.M = game.mats ||= materials(); this.C = .4; this.nx0 = -32; this.nz0 = -22; this.nw = 160; this.nh = 135; this.lamps = []; this.phys.rec = this.cols = []; this.bins = {}; this.solids = []; this.doors = []; this.glasses = []; this.props = []; this.kit = new Kit();
-    this.build(); this.flush(); this.nav(); this.findCover(); this.phys.rec = null; this.on = true;
+    this.build(); this.dress = new GameMap.Dress(this); this.flush(); this.nav(); this.findCover(); this.phys.rec = null; this.on = true;
   }
   y() { return 0; } // height of the ground
   // Only one map is there at a time. The other keeps its models but nothing can touch them
@@ -271,5 +271,5 @@ export class GameMap {
     if (from[E] < 0 && E !== S) return null; const raw = []; for (let n = E; n >= 0; n = from[n]) { raw.push([this.nx0 + (n % w + .5) * this.C, this.nz0 + (((n / w) | 0) + .5) * this.C]); if (n === S) break; } raw.reverse();
     const out = [raw[0]]; let i = 0; while (i < raw.length - 1) { let j = Math.min(raw.length - 1, i + 48); while (j > i + 1 && !this.clear(...raw[i], ...raw[j])) j--; out.push(raw[j]); i = j; } return out;
   }
-  frame(dt, t) { for (const l of this.lamps) if (l.flick) { const on = Math.sin(t * 13 + l.base) + Math.sin(t * 7.3) > -1.25 || Math.random() < .3; l.l.intensity = on ? l.base : .6; l.t.visible = on; } }
+  frame(dt, t) { this.dress.frame(dt); for (const l of this.lamps) if (l.flick && !l.dead) { const on = Math.sin(t * 13 + l.base) + Math.sin(t * 7.3) > -1.25 || Math.random() < .3; l.l.intensity = on ? l.base : .6; l.t.visible = on; } }
 }

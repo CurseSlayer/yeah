@@ -61,7 +61,7 @@ export const Tactics = {
     const out = this.phase === 'peek', k = s.low ? 0 : out ? this.side * .85 : -this.side * .12; this.station(s.x - s.nz * k, s.z + s.nx * k, dt); ctl.crouch = s.low ? !out || c.supp > .7 : false; ctl.ads = out && d > 5; if (out && !s.low) ctl.lean = clamp(-(Math.cos(c.yaw) * -s.nz - Math.sin(c.yaw) * s.nx) * -this.side, -1, 1) * .6; if (!out && !c.aid && hurt && !t) this.care(dt);
     if (out && !t) this.keepDown(dt, d);
     if (!out && !this.throwing && this.smokes > 0 && (c.supp > .9 || hurt && c.supp > .4) && d > 14 && Math.random() < dt * .6) { this.smokes--; this.lob(V().copy(from).sub(c.pos()).setLength(Math.min(9, d * .4)).add(c.pos()), 'smoke'); }
-    if (!out && this.nades > 0 && (this.nadeT = (this.nadeT || rand(1, 3)) - dt) <= 0) { this.nadeT = rand(2.5, 5); if (d > 10 && d < 27 && this.lost < 7 && (this.lost > 1.2 || Math.random() < .3)) this.lob(from); }
+    if (!out && this.nades > 0 && (this.nadeT = (this.nadeT || rand(1, 3)) - dt) <= 0) { this.nadeT = rand(2.5, 5); if (d > 10 && d < 27 && this.lost < 7 && (this.lost > 1.2 || Math.random() < .3)) this.lob(from, c.team === 1 && Math.random() < .3 ? 'petrol' : 'frag'); }
     return true;
   },
   // Nobody to be seen, but they were just there: rounds over their heads buy time for everyone else
@@ -82,7 +82,7 @@ export const Tactics = {
   // A grenade over the top. The arm is the same one the player throws with
   lob(at, type = 'frag') {
     const c = this.c, G = this.game, s = 'L'; if (c.hands.L.item || !c.handOk('L') || c.acts.length || c.brace || this.throwing) return; if (this.mates().some(o => o.pos().distanceTo(at) < 8) || G.chars.some(o => o.team === 2 && o.pos().distanceTo(at) < 8)) return;
-    if (type === 'frag') { this.nades--; G.voice(c, 'nade'); } c.take(new Item(G, 'nade', type, c.at('hand' + s, 0, 0, 0)), s); this.throwing = { t: .75, at: V(at.x, at.y, at.z) };
+    if (type !== 'smoke') { this.nades--; G.voice(c, 'nade'); } c.take(new Item(G, 'nade', type, c.at('hand' + s, 0, 0, 0)), s); this.throwing = { t: .75, at: V(at.x, at.y, at.z) };
   },
   throwStep(dt) {
     const T = this.throwing, c = this.c, G = this.game, h = c.hands.L; T.t -= dt; if (!h.item || h.item.kind !== 'nade' || c.surrender) { this.throwing = null; return; } c.ctl.crouch = false; const p = c.eye, d = Math.hypot(T.at.x - p.x, T.at.z - p.z), yaw = Math.atan2(-(T.at.x - p.x), -(T.at.z - p.z)); c.yaw += clamp(angDiff(yaw, c.yaw), -dt * 7, dt * 7); if (T.t < .45) h.wind = 1;

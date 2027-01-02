@@ -6,11 +6,13 @@ import { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT } from './guns.js';
 import { propShape, JUNK } from './props.js';
 import { MED } from './health.js';
 import { nadeKit, rocketKit, NADE_NAME } from './gadgets.js';
+import { Belt } from './feed.js';
 import { fit, dress, clean, code, bare } from './attach.js';
 import { drum } from './parts.js';
 import { soaked } from './soak.js';
 import { ARMOR, vestKit, helmKit } from './armor.js';
 import { glass } from './optics.js';
+import { engrave } from './gundetail.js';
 import { surfaced } from './surface.js';
 import { ROUNDS, slowing, joules, harm, bore, thru, deep, steel, left, pit } from './ballistics.js';
 export { GUNS, GUN_KEYS, LONG, SIDE, HAND, SHOOT };
@@ -92,20 +94,20 @@ export class Item {
 
   // Bolt parts on or take them off: new numbers, new model
   refit(att) {
-    const type = this.type; this.att = clean(type, att); this.code = code(this.att); const d = this.def = fit(type, this.att); this.name = d.name; for (const m of [this.gunMesh, this.boltMesh, this.magMesh]) if (m) { this.group.remove(m); m.geometry.dispose(); }
-    const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }, k = new Kit(); d.build(k); dress(k, d); this.gunMesh = mesh(k.geo()); const b = new Kit(); d.boltMesh(b); this.boltMesh = mesh(b.geo()); this.boltMesh.position.copy(d.bolt); if (d.mag) { this.magMesh = mesh(magGeo(d)); this.magMesh.position.copy(d.magAt); } if (this.mag > d.cap) this.mag = d.cap; if (this.lens) { this.group.remove(this.lens); this.lens.geometry.dispose(); this.lens.material.dispose(); } this.lens = glass(d); if (this.lens) this.group.add(this.lens); if (!d.laser && this.ray) this.ray.visible = this.spot.visible = false;
+    const type = this.type; this.att = clean(type, att); this.code = code(this.att); const d = this.def = fit(type, this.att); this.name = d.name; for (const m of [this.gunMesh, this.boltMesh, this.magMesh, this.lidMesh, this.loads]) if (m) { m.parent.remove(m); m.geometry.dispose(); } this.lidMesh = this.loads = null;
+    const mesh = geo => { const m = new THREE.Mesh(geo, itemMat()); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }, k = new Kit(); d.build(k); engrave(k, type, d); dress(k, d); this.gunMesh = mesh(k.geo()); const b = new Kit(); d.boltMesh(b); this.boltMesh = mesh(b.geo()); this.boltMesh.position.copy(d.bolt); if (d.mag) { this.magMesh = mesh(magGeo(d)); this.magMesh.position.copy(d.magAt); } if (d.cover) { const c = new Kit(); d.cover.build(c); this.lidMesh = mesh(c.geo()); this.lidMesh.position.copy(d.cover.at); } this.belt?.dispose(); this.belt = d.belt ? new Belt(this) : null; if (d.chambers) { const c = new Kit(); for (const [x, y, z, r = .0101] of d.chambers) c.of(1).cyl(r, .012, BRASS, x, y, z - .004, r, 16).cyl(r * .32, .0008, '#7a5a20', x, y, z + .0024, r * .32, 10).of(); this.loads = mesh(c.geo()); this.boltMesh.add(this.loads); this.loadN = this.loads.geometry.index.count / d.chambers.length; } if (this.mag > d.cap) this.mag = d.cap; if (this.lens) { this.group.remove(this.lens); this.lens.geometry.dispose(); this.lens.material.dispose(); } this.lens = glass(d); if (this.lens) this.group.add(this.lens); if (!d.laser && this.ray) this.ray.visible = this.spot.visible = false;
   }
   get big() { return this.kind === 'ball' || this.kind === 'junk'; }
 
   setGroups() {
     const held = this.holder, mem = held ? held.bit : this.big ? PROP : SMALL;
-    const filter = held ? 0xffff & ~held.bit & ~HULL : this.kind === 'junk' ? 0xffff : 0xffff & ~HULL;
+    const filter = held ? 0xffff & ~held.bit & ~HULL : this.kind === 'junk' ? 0xffff : 0xffff & ~HULL & ~(this.game.shy?.has(this) && this.lastHolder ? this.lastHolder.bit : 0);
     for (let i = 0; i < this.body.numColliders(); i++) this.body.collider(i).setCollisionGroups(grp(mem, filter));
   }
 
   hold(char, hand) { this.holder = char; this.hand = hand; this.setGroups(); this.body.wakeUp(); }
   release(vel, spin) {
-    this.beam = null; this.lastHolder = this.holder; this.freeT = this.game.time; this.holder = null; this.hand = null; this.setGroups(); this.body.setGravityScale(1, true);
+    this.beam = null; this.lastHolder = this.holder; this.freeT = this.game.time; this.holder = null; this.hand = null; if (this.kind !== 'ball' && this.game.shy) { this.shyT = this.game.time + .6; this.game.shy.add(this); } /* let it fall clear of whoever had it first */ this.setGroups(); this.body.setGravityScale(1, true);
     if (vel) this.body.setLinvel(vel, true);
     if (spin) this.body.setAngvel(spin, true);
   }
@@ -117,7 +119,10 @@ export class Item {
     this.boltT = Math.max(this.boltHeld || 0, this.boltT - dt * 14);
     this.boltMesh.position.copy(d.bolt); this.boltMesh.position.z += this.boltT * d.boltTravel;
     if (d.brk) { this.openT += ((this.open ? 1 : 0) - this.openT) * Math.min(1, dt * 12); if (d.brk === 'load') this.boltMesh.visible = this.mag > 0; else if (d.brk === 'drop') this.boltMesh.rotation.x = -this.openT * .62; else { this.boltMesh.position.x -= this.openT * .036; this.boltMesh.position.y -= this.openT * .006; this.boltMesh.rotation.z = (d.cap - this.mag) * Math.PI / 3; } }
-    if (this.magMesh) this.magMesh.visible = this.hasMag;
+    if (this.loads) { const n = Math.min(d.chambers.length, this.mag + this.spentN); this.loads.visible = n > 0; this.loads.geometry.setDrawRange(0, n * this.loadN); }
+    if (this.lidMesh) { const s = d.att?.[0] ? 0 : this.lid ? 1 : 0; this.lidV = (this.lidV || 0) + (s - (this.lidV || 0)) * Math.min(1, dt * 11); this.lidMesh.rotation.x = -this.lidV * (d.cover.turn || 1.15); }
+    if (this.magMesh) { const M = this.magMesh, o = this.magOut || 0, w = d.magDir || DN; M.visible = this.hasMag && !d.belt?.loose; M.position.copy(d.magAt).addScaledVector(w, o); if (d.turns) { const want = (d.cap - this.mag) / d.cap * 6.283 * d.turns; this.magA = (this.magA ?? want) + (want - (this.magA ?? want)) * Math.min(1, dt * 22); M.rotation.y = this.magA; } }
+    this.belt?.update(dt);
     this.heat = Math.max(0, this.heat - dt * .3); if (this.T) this.T *= 1 - dt / 45; if (dt && this.game.map.surface && (this.dipT = (this.dipT || 0) - dt) < 0) { this.dipT = .5; const p = this.body.translation(); if (this.game.map.surface(p.x, p.z) > p.y) this.dirt = Math.max(this.dirt || 0, .8); } if (d.tool) this.drawBeam(); if (d.laser) this.drawLaser();
   }
   drawLaser() {
@@ -136,7 +141,7 @@ export class Item {
   dispose() {
     if (this.dead) return; this.dead = true; this.game.net?.gone(this);
     if (this.holder) { const h = this.holder.hands[this.hand]; if (h && h.item === this) h.item = null; }
-    for (const m of [this.beamMesh, this.ray, this.spot]) if (m) this.game.scene.remove(m); for (const g of this.game.grabs || []) if (g.body === this.body) { g.gone = true; this.game.grabs.delete(g); }
+    for (const m of [this.beamMesh, this.ray, this.spot]) if (m) this.game.scene.remove(m); this.belt?.dispose(); for (const g of this.game.grabs || []) if (g.body === this.body) { g.gone = true; this.game.grabs.delete(g); }
     this.game.phys.removeBody(this.body); this.game.scene.remove(this.group); this.game.items.delete(this);
     this.group.traverse(o => { if (o.geometry && this.kind !== 'ball') o.geometry.dispose(); });
   }
@@ -149,7 +154,7 @@ export function magGeo(d) {
   const sgn = Math.sign(p.getZ(b) - p.getZ(a)) || 1, tilt = -Math.atan2((p.getY(b) - p.getY(a)) * sgn, Math.abs(p.getZ(b) - p.getZ(a))), l = Math.hypot(p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a)) / 2, t = new Kit(); t.of(CLOTH).strap([[0, .03, -l - .002], [0, .006, -l - .001], [0, -.008, -l * .75], [0, -.018, -l * .2], [0, -.018, l * .2], [0, -.008, l * .75], [0, .006, l + .001], [0, .03, l + .002]], .014, .0032, '#7d7a5a').box(max.x - min.x + .003, .011, l * 2 + .008, '#2b2b28', 0, .024, 0).of();
   const g2 = t.geo(); g2.rotateX(tilt); g2.translate(0, (p.getY(a) + p.getY(b)) / 2, (p.getZ(a) + p.getZ(b)) / 2); const k = new Kit(); k.g.push(o, g2); return k.geo(); // a loop of webbing, taped on
 }
-const _rq = Q(), _bv = V(), _bt = V(), _fw = V(0, 0, -1);
+const DN = V(0, -1, 0), _rq = Q(), _bv = V(), _bt = V(), _fw = V(0, 0, -1);
 export const junkMat = () => itemMat();
 export function medLook(g, t) {
   const W = '#e9e6da', R = '#b3261e', cross = (x, y, z) => g.of(PLAIN).box(.03, .002, .01, R, x, y, z).box(.01, .002, .03, R, x, y, z).of(); g.of();
@@ -223,7 +228,7 @@ export class Ballistics {
       return;
     }
     const J = joules(R, b.s); if (b.def.breach && m.kind === 'door' && !b.ghost && b.run < 1.4 && !(game.time - (m.blown ?? -9) < .3)) { m.blown = game.time; game.net?.claimBody(m.body); m.body.applyImpulseAtPoint({ x: b.d.x * 95, y: 0, z: b.d.z * 95 }, b.p, true); game.audio.at('doorkick', b.p, 1); fx.bits(b.p, b.d, 'wood', 14, 4); } // the lock and a hand's breadth of door around it
-    if (m.kind === 'glass') { const v = bore('glass', R, b.s, .006); if (m.crack) m.crack(b.p, b.d, J, b.ghost); else if (!b.ghost) m.break(b.p, b.d); this.told(b, { what: 'Window glass, 6 mm', need: thru('glass', R, .006), v }, v0, { surf: 'glass', at: b.p.clone(), dir: b.d.clone(), n: h.n, L: .006 }); if (!b.ghost) b.s = v; b.p.addScaledVector(b.d, .05); b.run += .05; return; }
+    if (m.kind === 'glass') { const v = bore('glass', R, b.s, .006); if (m.crack) m.crack(b.p, b.d, J, b.ghost); else if (!b.ghost) m.break(b.p, b.d); this.told(b, { what: m.thin || 'Window glass, 6 mm', need: thru('glass', R, .006), v }, v0, { surf: 'glass', at: b.p.clone(), dir: b.d.clone(), n: h.n, L: .006 }); if (!b.ghost) b.s = v; b.p.addScaledVector(b.d, .05); b.run += .05; return; }
     game.audio.at(m.surf === 'metal' ? 'ping' : m.surf === 'wood' ? 'thunk' : 'crack', b.p, .35);
     if (!b.ghost && !m.veh) game.net?.claimBody(m.body); if (!b.ghost && !m.veh && m.body && m.body.isDynamic()) { const k = R.m * b.s * 1.1; m.body.applyImpulseAtPoint({ x: b.d.x * k, y: b.d.y * k, z: b.d.z * k }, b.p, true); }
     if (!b.ghost && m.item && m.item.kind === 'nade') { game.explode(m.item); }

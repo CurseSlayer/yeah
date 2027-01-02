@@ -49,6 +49,9 @@ Every mode can be played in the afternoon, in rain or at night: see **Time and w
 | R | Magazine out, new one, in. Hold to do the whole reload |
 | F | Rack the action, pump, work the bolt or lever, close the gun, clear a jam |
 | 1, 2, 3, 4, 5 | Long gun, pistol, blade, grenade, smoke grenade |
+| 9 | Petrol bottle: hold the mouse button and let go to throw |
+| 0 | Trip mine, on the wall, door frame or ground in front of you |
+| , | Look into the magazine and count |
 | X, N, B | Swap hands, drop, single or automatic fire |
 | L | Laser and torch on or off |
 | WASD, Shift, C, Space | Move, run, crouch, jump |
@@ -156,6 +159,11 @@ A friend nearby takes the gun while you drive. Rifles do little to the scout car
 - **Mortar**: the first round takes six seconds to come down, and the next call takes over a minute. Bots on both sides call them too, on people who stay in one place.
 - **Cigarettes** steady the hands and the nerves for a while, cost a little breath, and glow in the dark.
 
+## Fire and trip mines
+
+- **Fire**: a petrol bottle (`9`, two each) or the flamethrower leaves burning ground for a while. People who touch it catch fire, drop things and fall about. Roll on the ground (`G`) or get into water to put yourself out; rain helps. Burns hurt for good.
+- **Trip mines** (`0`, two each) arm after two seconds and show a thin red light. They go off when somebody else walks through it, or when they are shot or caught in an explosion.
+
 ## Health
 
 There is no health bar, and **people die only when their brain does**. A bullet or blade follows a line through the body, and whatever it passes through is hurt: brain and brain stem, eyes, windpipe, heart, lungs, diaphragm, liver, stomach, spleen, kidneys, intestines, bladder, spine, big veins, arteries and ribs. From then on it is a matter of rates.
@@ -217,6 +225,10 @@ Glancing or weak hits use up less than a whole one, and hard ones more. The hits
 - **Cold air** shows everybody's breath, which can give a hiding place away.
 - **Firing** close to dry ground throws up dust.
 
+- **Rain** stops at roofs, car roofs and bridges. It drips from the edges, and puddles fill outside.
+- **The dead** go limp and drop where they are. Only a big explosion throws anybody.
+- **Places** look lived in: furniture, washing lines, posters, pipes, litter, leaves, trench boards and abandoned stoves. Strip lights can be shot out, and birds go up when somebody fires.
+
 ## The arithmetic of a shot
 
 The sums are in [`src/ballistics.js`](src/ballistics.js). The formulas are the usual published ones; the strengths of some materials are fitted so that well-known results come out right.
@@ -234,7 +246,7 @@ The sums are in [`src/ballistics.js`](src/ballistics.js). The formulas are the u
 
 ## Guns
 
-All 54 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
+All 61 are made up, with ordinary calibres and mechanisms. Load them the way their real counterparts are loaded: magazines for most, loose rounds for the pump, bolt and lever actions, revolver and sawn-off.
 
 | Gun | Type |
 | --- | --- |
@@ -292,6 +304,13 @@ All 54 are made up, with ordinary calibres and mechanisms. Load them the way the
 | Kuvalda 50 long revolver | Five 12.7 mm rounds. Use both hands |
 | Raketa 26 flare pistol | Hangs a light over the field for half a minute |
 | Skat X2 stun gun | Two darts on wires. Both must hit, and plates stop them |
+| Liana 76 belt machine gun | 7.6 mm at a thousand rounds a minute, the belt hanging free |
+| Tur 127 heavy machine gun | 12.7 mm from a belt. Meant for a tripod, so lie down with it |
+| Slon 20 anti-tank rifle | 20 mm, five rounds, nineteen kilos |
+| Malina 45S silenced gun | Slow 11 mm, automatic and quiet |
+| Kvartet 45 four-barrel pistol | Four barrels, breaks open to load |
+| Drema 5 dart pistol | One sleeping dart. They drop some seconds later, alive |
+| Zarya 3 flamethrower | Burning petrol, about twenty metres of it, and the wind counts |
 
 Each gun has its own list of attachments, because what fits a carbine with rails does not fit an old wooden rifle or a pistol. Choose them on the **Guns** page or in the sandbox's spawn menu. Each one changes the numbers and the model.
 
@@ -304,6 +323,10 @@ Each gun has its own list of attachments, because what fits a carbine with rails
 Sights work like real ones. The dot of a red dot or holographic sight stays on the target even when your eye is off centre. Only the glass of a scope magnifies, and it goes dark at the edge when your eye is out of line.
 
 **Jams.** Now and then a self-loading gun fails to feed. A clean, cool one does it about once in 2,500 rounds. A barrel at 300 °C, soot, a swim in the river, or holding a rifle in one hand make it far more likely. `F` or `R` clears it. Revolvers and anything you pump or work by hand never jam. **Guns jamming** under **Options** can be set to never, rarely or more often, and bots have the same trouble.
+
+**Belts.** The belts of machine guns are loose rounds in links. They swing when the gun moves, climb one place into the gun with every shot while links and cases fly out, and get shorter at the end until nothing is left. To reload, the lid goes up, the new belt is laid in, and the lid is slapped down.
+
+**Counting.** `,` takes the magazine out for a look and tells you exactly what is in it.
 
 **Tracers.** One round in four from a machine gun's belt or drum glows, and so do the last three in a rifle magazine, which tells you it is nearly empty.
 
@@ -341,11 +364,13 @@ Time can only be slowed when you play alone. Online the corner x-ray still works
 - `src/holes.js`: bullet holes, drawn with depth. `src/anatomy.js`: skeleton, organs and bullets as shapes. `src/xray.js`: the cut-open picture of a shot. `src/cinema.js`: slow motion, visible bullets and the shot camera.
 - `src/fx.js`, `src/audio.js`, `src/post.js`: blood and debris, sound, colour grade.
 - `src/map.js`, `src/bot.js`: the level, its navigation grid, and the bots.
+- `src/dress.js`: everything small that makes the maps look used, and the birds. `src/cover.js`: what the rain can and cannot reach.
+- `src/fire.js`: petrol, fire and trip mines. `src/feed.js`: belts.
 - `src/field.js`, `src/front.js`, `src/battle.js`: the two battlefields, and their flags, squads, lives and reinforcements. `src/distant.js`: the simpler way of moving people who are far away. `src/staff.js`: the map and orders.
 - `src/uniforms.js`: camouflage, hats and kit.
 - `src/tactics.js`: how the bots use cover, flank, throw grenades and give up.
 - `src/optics.js`: lenses, reticles and magnification. `src/drone.js`: both drones. `src/vehicles.js`: the cars. `src/gadgets.js`: smoke, mortars, cigarettes and night vision.
-- `src/guns.js`, `src/gunmodels.js`, `src/gunkit.js`: what the weapons do, and their models. `src/props.js`: furniture and junk.
+- `src/guns.js`, `src/gunmodels.js`, `src/gunkit.js`, `src/gundetail.js`: what the weapons do, and their models down to the engraving. `src/props.js`: furniture and junk.
 - `src/mesh.js`, `src/surface.js`, `src/sky.js`: the modelling kit, the shader that gives cloth, steel, wood, paint and skin their grain and wear, and the sky, rain and night.
 - `src/lod.js`: draws far things with fewer triangles. If the game still runs slowly, `pace()` in `src/main.js` softens the picture until it runs smoothly.
 - `src/net.js`, `src/links.js`, `src/puppet.js`: what is sent between players, the three ways to send it, and how other players' bodies are replayed. `server.mjs` is the web server and relay.
